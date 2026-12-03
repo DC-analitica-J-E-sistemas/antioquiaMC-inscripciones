@@ -236,6 +236,7 @@ function verLogin(mensaje) {
 }
 async function entrar(user) {
   const { data, error } = await sb.rpc('mi_rol');
+  if (data === 'veedor') { location.replace('veedor.html'); return; }
   if (error || (data !== 'admin' && data !== 'resultados')) {   // tiene cuenta, pero no está autorizado
     await sb.auth.signOut(); verLogin('Tu usuario no tiene permisos para este panel.'); return;
   }
