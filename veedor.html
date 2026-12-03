@@ -1,0 +1,564 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#0b7a33">
+<title>Planilla digital — Antioquia Metropolitan Cup</title>
+<style>
+  :root {
+    --verde: #0b7a33; --verde-claro: #e3f6ea; --acento: #12b04a;
+    --texto: #151a17; --gris: #4b5550; --linea: #b9c2bd; --fondo: #f1f4f2; --card: #fff;
+    --rojo: #b3261e; --rojo-claro: #fde5e2; --ambar: #8a5a00; --ambar-claro: #fdf1d8;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: var(--fondo); color: var(--texto); line-height: 1.35; font-size: 16px; }
+  button, input, select, textarea { font: inherit; color: inherit; }
+  button { cursor: pointer; }
+  [hidden] { display: none !important; }
+  header.top { background: var(--card); border-bottom: 3px solid var(--acento); padding: 8px 14px; display: flex; align-items: center; gap: 12px; position: sticky; top: 0; z-index: 20; }
+  header.top img { height: 40px; width: auto; }
+  header.top h1 { flex: 1; margin: 0; font-size: 1.05rem; line-height: 1.2; }
+  header.top h1 small { display: block; font-weight: 500; color: var(--gris); font-size: .8rem; }
+  .btn { min-height: 48px; padding: 8px 16px; border-radius: 10px; border: 1.5px solid var(--linea); background: var(--card); font-weight: 600; }
+  .btn.prim { background: var(--verde); border-color: var(--verde); color: #fff; }
+  .btn.peligro { background: var(--rojo); border-color: var(--rojo); color: #fff; }
+  .btn.chico { min-height: 40px; padding: 4px 12px; font-size: .9rem; }
+  .btn:disabled { opacity: .5; cursor: not-allowed; }
+  main { max-width: 1180px; margin: 0 auto; padding: 14px 14px 120px; }
+  .aviso { padding: 10px 14px; border-radius: 10px; margin: 10px 0; font-weight: 500; }
+  .aviso.error { background: var(--rojo-claro); color: var(--rojo); border: 1px solid #f0b3ad; }
+  .aviso.info { background: var(--ambar-claro); color: var(--ambar); border: 1px solid #ecd199; }
+  .aviso.ok { background: var(--verde-claro); color: var(--verde); border: 1px solid #b5e2c5; }
+  /* login */
+  .login { max-width: 380px; margin: 40px auto; background: var(--card); border: 1px solid var(--linea); border-radius: 14px; padding: 22px; }
+  .login label { display: block; font-weight: 600; margin: 12px 0 4px; }
+  .login input { width: 100%; min-height: 48px; padding: 8px 12px; border: 1.5px solid var(--linea); border-radius: 10px; background: #fff; }
+  .login .btn { width: 100%; margin-top: 18px; }
+  /* lista de partidos */
+  .barra { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 10px; }
+  .barra input[type=date], .barra select { min-height: 48px; padding: 6px 10px; border: 1.5px solid var(--linea); border-radius: 10px; background: #fff; }
+  .partido { display: block; width: 100%; text-align: left; background: var(--card); border: 1.5px solid var(--linea); border-radius: 14px; padding: 12px 14px; margin-bottom: 10px; }
+  .partido:focus-visible, .btn:focus-visible, .estado button:focus-visible { outline: 3px solid #1b5fd6; outline-offset: 2px; }
+  .partido .meta { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: .85rem; color: var(--gris); }
+  .partido .meta b { color: var(--texto); }
+  .partido .eq { font-size: 1.1rem; font-weight: 700; margin: 6px 0 4px; }
+  .partido .eq span { color: var(--gris); font-weight: 500; padding: 0 6px; }
+  .avance { font-size: .85rem; color: var(--gris); display: flex; flex-wrap: wrap; gap: 4px 16px; align-items: center; }
+  .chip { display: inline-block; padding: 2px 10px; border-radius: 999px; font-size: .78rem; font-weight: 700; }
+  .chip.cerrada { background: var(--verde-claro); color: var(--verde); }
+  .chip.curso { background: var(--ambar-claro); color: var(--ambar); }
+  .chip.nuevo { background: #e8ecea; color: var(--gris); }
+  .vacio { text-align: center; padding: 40px 12px; color: var(--gris); }
+  /* planilla */
+  .sub { padding: 8px 0 2px; }
+  .sub .fila { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .sub h2 { margin: 0; font-size: 1.05rem; flex: 1 1 220px; }
+  .sub h2 small { display: block; font-weight: 500; color: var(--gris); font-size: .82rem; }
+  .sync { font-size: .82rem; font-weight: 700; padding: 4px 10px; border-radius: 999px; }
+  .sync.ok { background: var(--verde-claro); color: var(--verde); }
+  .sync.envio { background: #e8ecea; color: var(--gris); }
+  .sync.pend { background: var(--ambar-claro); color: var(--ambar); }
+  .sync.off { background: var(--rojo-claro); color: var(--rojo); }
+  .contadores { display: flex; gap: 6px; margin: 0 0 6px; padding: 6px 0; flex-wrap: nowrap; position: sticky; top: 59px; z-index: 15; background: var(--fondo); }
+  .contadores div { flex: 1 1 0; min-width: 0; text-align: center; background: var(--card); border: 1.5px solid var(--linea); border-radius: 10px; padding: 4px 6px; font-size: .78rem; color: var(--gris); }
+  .contadores b { display: block; font-size: 1.3rem; color: var(--texto); line-height: 1.1; }
+  .contadores .p b { color: var(--verde); } .contadores .a b { color: var(--rojo); } .contadores .o b { color: var(--ambar); }
+  .tabs { display: flex; gap: 8px; margin: 6px 0; }
+  .tabs button { flex: 1; min-height: 48px; border-radius: 10px; border: 1.5px solid var(--linea); background: var(--card); font-weight: 700; }
+  .tabs button[aria-selected=true] { background: var(--texto); color: #fff; border-color: var(--texto); }
+  .filtros { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin: 6px 0; }
+  .filtros input[type=search] { flex: 1 1 180px; min-height: 44px; padding: 6px 12px; border: 1.5px solid var(--linea); border-radius: 10px; background: #fff; }
+  .filtros label { display: flex; gap: 6px; align-items: center; font-weight: 600; min-height: 44px; }
+  .filtros input[type=checkbox] { width: 22px; height: 22px; }
+  .equipos { display: grid; gap: 14px; grid-template-columns: 1fr; }
+  @media (min-width: 900px) { .equipos { grid-template-columns: 1fr 1fr; align-items: start; } .tabs { display: none; } .col { display: block !important; } }
+  .col h3 { margin: 8px 0; font-size: 1.05rem; display: flex; justify-content: space-between; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .col h3 small { color: var(--gris); font-weight: 500; }
+  .jug { background: var(--card); border: 1.5px solid var(--linea); border-radius: 14px; padding: 10px; margin-bottom: 8px; }
+  .jug.presente { border-color: var(--verde); background: #f4fbf6; }
+  .jug.ausente { border-color: var(--rojo); background: #fff7f6; }
+  .jug.observacion { border-color: #c98a00; background: #fffaf0; }
+  .jug .dato { display: flex; gap: 10px; align-items: center; }
+  .foto { width: 64px; height: 76px; border-radius: 8px; object-fit: cover; background: #dfe5e1; border: 1px solid var(--linea); flex: none; padding: 0; cursor: zoom-in; }
+  .foto.sin { display: grid; place-items: center; font-size: .7rem; color: var(--gris); text-align: center; cursor: default; }
+  .cam { flex: none; min-width: 52px; text-align: center; background: var(--texto); color: #fff; border-radius: 10px; padding: 4px 6px; font-size: 1.5rem; font-weight: 800; line-height: 1.1; }
+  .cam small { display: block; font-size: .6rem; font-weight: 600; letter-spacing: .08em; opacity: .85; }
+  .cam.sin { background: #8c9692; font-size: 1rem; }
+  .quien { flex: 1; min-width: 0; }
+  .quien b { display: block; font-size: 1.05rem; overflow-wrap: anywhere; }
+  .quien span { color: var(--gris); font-size: .88rem; }
+  .alerta { display: inline-block; margin-top: 3px; font-size: .78rem; font-weight: 700; padding: 1px 8px; border-radius: 6px; background: var(--ambar-claro); color: var(--ambar); }
+  .estado { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-top: 8px; }
+  .estado button { min-height: 52px; border-radius: 10px; border: 2px solid var(--linea); background: #fff; font-weight: 700; font-size: .95rem; }
+  .estado button[aria-pressed=true].p { background: var(--verde); border-color: var(--verde); color: #fff; }
+  .estado button[aria-pressed=true].a { background: var(--rojo); border-color: var(--rojo); color: #fff; }
+  .estado button[aria-pressed=true].o { background: #946200; border-color: #946200; color: #fff; }
+  .estado button:disabled { opacity: .55; cursor: not-allowed; }
+  .nota { margin-top: 6px; font-size: .9rem; color: var(--ambar); font-weight: 600; }
+  .acciones { display: flex; justify-content: space-between; align-items: center; margin-top: 6px; gap: 6px; }
+  .link { background: none; border: none; color: #1b5fd6; text-decoration: underline; font-weight: 600; min-height: 40px; padding: 0 4px; }
+  .pie { position: fixed; left: 0; right: 0; bottom: 0; background: var(--card); border-top: 2px solid var(--linea); padding: 10px 14px; display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; z-index: 25; }
+  .pie .btn { flex: 1 1 200px; max-width: 360px; }
+  footer.cr { text-align: center; color: var(--gris); font-size: .8rem; padding: 18px 0 8px; }
+  footer.cr img { height: 26px; display: block; margin: 0 auto 4px; }
+  dialog { border: none; border-radius: 16px; padding: 18px; width: min(92vw, 440px); box-shadow: 0 10px 40px rgba(0,0,0,.35); }
+  dialog::backdrop { background: rgba(0,0,0,.5); }
+  dialog h3 { margin: 0 0 8px; }
+  dialog textarea { width: 100%; min-height: 96px; padding: 8px 10px; border: 1.5px solid var(--linea); border-radius: 10px; }
+  dialog .botones { display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
+  dialog .botones .btn { flex: 1 1 120px; }
+  #dFoto img { width: 100%; max-height: 70vh; object-fit: contain; border-radius: 10px; background: #dfe5e1; }
+</style>
+</head>
+<body>
+
+<header class="top">
+  <img src="img/torneo.png" alt="Antioquia Metropolitan Cup" onerror="this.style.display='none'">
+  <h1>Planilla digital<small id="usuario">Veedor</small></h1>
+  <span id="sync" class="sync ok" hidden></span>
+  <button class="btn chico" id="btnSalir" hidden>Salir</button>
+</header>
+
+<main>
+  <div id="aviso" role="status" aria-live="polite"></div>
+
+  <!-- Entrar -->
+  <section id="vistaLogin" class="login" hidden>
+    <h2 style="margin:0 0 4px">Entrar</h2>
+    <p style="margin:0;color:var(--gris)">Con el correo y la clave que te dio la organización.</p>
+    <form id="formLogin">
+      <label for="email">Correo</label>
+      <input id="email" type="email" autocomplete="username" required>
+      <label for="clave">Contraseña</label>
+      <input id="clave" type="password" autocomplete="current-password" required>
+      <button class="btn prim" id="btnEntrar" type="submit">Entrar</button>
+    </form>
+  </section>
+
+  <!-- Partidos del día -->
+  <section id="vistaLista" hidden>
+    <div class="barra">
+      <button class="btn" id="diaAnt" aria-label="Día anterior">‹</button>
+      <input type="date" id="fecha" aria-label="Fecha">
+      <button class="btn" id="diaSig" aria-label="Día siguiente">›</button>
+      <button class="btn" id="btnHoy">Hoy</button>
+      <select id="fCancha" aria-label="Cancha"><option value="">Todas las canchas</option></select>
+      <button class="btn" id="btnRecargar">Actualizar</button>
+    </div>
+    <div id="listaPartidos"></div>
+  </section>
+
+  <!-- Planilla de un partido -->
+  <section id="vistaPlanilla" hidden>
+    <div class="sub">
+      <div class="fila">
+        <button class="btn chico" id="btnVolver">‹ Partidos</button>
+        <h2 id="titulo"></h2>
+        <button class="btn chico" id="btnRefrescar">Actualizar</button>
+      </div>
+    </div>
+    <div class="contadores" id="contadores"></div>
+    <div id="avisoPlanilla"></div>
+    <div id="bannerCierre"></div>
+    <div class="tabs" role="tablist" id="tabs"></div>
+    <div class="filtros">
+      <input type="search" id="buscar" placeholder="Buscar jugador o camiseta" aria-label="Buscar jugador o camiseta">
+      <label><input type="checkbox" id="soloPend"> Solo pendientes</label>
+    </div>
+    <div class="equipos" id="equipos"></div>
+  </section>
+
+  <footer class="cr">
+    <picture><img src="img/dc-logo.png" alt="DC analítica J&amp;E sistemas" onerror="this.style.display='none'"></picture>
+    Diseña: DC analítica J&amp;E sistemas
+  </footer>
+</main>
+
+<div class="pie" id="pie" hidden>
+  <button class="btn" id="btnTodos">Marcar pendientes como presentes</button>
+  <button class="btn prim" id="btnCerrar">Cerrar verificación</button>
+  <button class="btn" id="btnReabrir" hidden>Reabrir verificación (admin)</button>
+</div>
+
+<dialog id="dObs">
+  <form method="dialog" id="formObs">
+    <h3 id="obsTit">Observación</h3>
+    <p style="margin:0 0 8px;color:var(--gris)">Cuenta qué pasa (por ejemplo: «el documento no coincide con la foto»).</p>
+    <textarea id="obsTxt" maxlength="200" aria-label="Observación" required></textarea>
+    <div class="botones">
+      <button class="btn prim" type="submit">Guardar</button>
+      <button class="btn" type="button" id="obsCancel">Cancelar</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="dFoto">
+  <h3 id="fotoTit"></h3>
+  <img id="fotoImg" alt="">
+  <div class="botones"><button class="btn" type="button" id="fotoCerrar">Cerrar</button></div>
+</dialog>
+
+<dialog id="dCerrar">
+  <h3>Cerrar la verificación</h3>
+  <div id="cierreCuerpo"></div>
+  <div class="botones">
+    <button class="btn prim" type="button" id="cierreOk">Cerrar verificación</button>
+    <button class="btn" type="button" id="cierreNo">Seguir verificando</button>
+  </div>
+</dialog>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.50.0/dist/umd/supabase.js"></script>
+<script>
+const SUPABASE_URL = "https://bromcqhjewakfqokeytb.supabase.co";
+const SUPABASE_KEY = "sb_publishable_4JPe8F2TewAOi4OlNsu1kQ_nEpz9rCy";     // clave pública (sb_publishable_...)
+const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+const $ = (id) => document.getElementById(id);
+
+// ---------- Utilidades ----------
+// Todo lo que viene de la base se escapa antes de pintarlo.
+function esc(t) { return String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+function norm(t) { return String(t ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase(); }
+function hoyBogota() { return new Date().toLocaleDateString('en-CA', { timeZone: 'America/Bogota' }); }
+function sumarDias(iso, n) { const d = new Date(iso + 'T12:00:00'); d.setDate(d.getDate() + n); return d.toLocaleDateString('en-CA'); }
+function aviso(id, tipo, texto) { $(id).innerHTML = texto ? `<div class="aviso ${tipo}">${esc(texto)}</div>` : ''; }
+function fechaHora(iso) { return iso ? new Date(iso).toLocaleString('es-CO', { timeZone: 'America/Bogota', dateStyle: 'short', timeStyle: 'short' }) : ''; }
+function guardarLocal(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* sin espacio: no pasa nada */ } }
+function leerLocal(k, def) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : def; } catch (e) { return def; } }
+
+let rol = null, P = null, fecha = hoyBogota(), partidosDia = [], ladoActivo = 0, delCache = false;
+const urlsFoto = {};                                     // ruta -> enlace firmado
+const COLA = 'amc_cola_v1';
+let SEQ = Date.now();
+
+// ---------- Sesión ----------
+function vista(cual) {
+  ['vistaLogin', 'vistaLista', 'vistaPlanilla'].forEach((v) => { $(v).hidden = v !== cual; });
+  $('pie').hidden = cual !== 'vistaPlanilla';
+  $('btnSalir').hidden = cual === 'vistaLogin';
+  $('sync').hidden = cual === 'vistaLogin';
+}
+function verLogin(mensaje) { vista('vistaLogin'); $('clave').value = ''; aviso('aviso', mensaje ? 'error' : '', mensaje || ''); }
+async function entrar(user) {
+  const { data, error } = await sb.rpc('mi_rol');
+  if (error && !error.code) { aviso('aviso', 'error', 'No hay conexión. Revisa tu señal e inténtalo de nuevo.'); vista('vistaLogin'); return; }
+  if (error || (data !== 'veedor' && data !== 'admin')) {
+    const eraResultados = data === 'resultados';
+    await sb.auth.signOut();
+    verLogin(eraResultados ? 'Tu usuario es de resultados: entra por el panel, no por esta página.' : 'Tu usuario no tiene permisos para esta página.');
+    return;
+  }
+  rol = data;
+  $('usuario').textContent = user.email + (rol === 'admin' ? ' · administrador' : ' · veedor');
+  aviso('aviso', '', '');
+  $('fecha').value = fecha;
+  await cargarLista();
+  sincronizar();
+}
+$('formLogin').addEventListener('submit', async (e) => {
+  e.preventDefault(); const b = $('btnEntrar'); b.disabled = true; b.textContent = 'Entrando…';
+  const { data, error } = await sb.auth.signInWithPassword({ email: $('email').value.trim(), password: $('clave').value });
+  b.disabled = false; b.textContent = 'Entrar';
+  if (error) {
+    const clave = error.code === 'invalid_credentials' || /invalid login/i.test(error.message || '');
+    aviso('aviso', 'error', clave ? 'Correo o contraseña incorrectos.' : 'No se pudo iniciar sesión (' + (error.message || 'sin conexión') + ').');
+    return;
+  }
+  await entrar(data.user);
+});
+$('btnSalir').addEventListener('click', async () => {
+  if (leerLocal(COLA, []).length && !confirm('Hay cambios que aún no se han enviado. Si sales, se pueden perder. ¿Salir de todos modos?')) return;
+  await sb.auth.signOut(); localStorage.removeItem(COLA); verLogin();
+});
+
+// ---------- Cola de cambios (sirve cuando no hay señal) ----------
+function leerCola() { return leerLocal(COLA, []); }
+function encolar(c) {
+  const cola = leerCola().filter((x) => !(x.partido === c.partido && x.planilla_id === c.planilla_id));
+  cola.push(c); guardarLocal(COLA, cola);
+}
+function quitarDeCola(lote) { const s = new Set(lote.map((x) => x.seq)); guardarLocal(COLA, leerCola().filter((x) => !s.has(x.seq))); }
+function esErrorDeRed(e) { return !e || !e.code || /fetch|network|timeout|failed/i.test(e.message || '') || /^PGRST3/.test(e.code); }
+
+let sincronizando = false, tSync = null, tReintento = null;
+function programarSync() { clearTimeout(tSync); tSync = setTimeout(sincronizar, 350); }
+function pintarSync() {
+  const n = leerCola().length, s = $('sync');
+  if (!navigator.onLine) { s.className = 'sync off'; s.textContent = 'Sin conexión' + (n ? ` · ${n} sin enviar` : ''); }
+  else if (sincronizando) { s.className = 'sync envio'; s.textContent = 'Enviando…'; }
+  else if (n) { s.className = 'sync pend'; s.textContent = `${n} cambio${n > 1 ? 's' : ''} sin enviar`; }
+  else { s.className = 'sync ok'; s.textContent = 'Todo guardado'; }
+}
+async function sincronizar() {
+  if (sincronizando) { programarSync(); return; }
+  let cola = leerCola(); pintarSync();
+  if (!cola.length || !navigator.onLine) { reintentar(); return; }
+  sincronizando = true; pintarSync();
+  let hayRed = true, recargar = false;
+  try {
+    for (const pid of [...new Set(cola.map((c) => c.partido))]) {
+      const lote = cola.filter((c) => c.partido === pid);
+      const { error } = await sb.rpc('veedor_marcar', { p_partido_id: pid, p_cambios: lote.map(({ planilla_id, estado, nota, en }) => ({ planilla_id, estado, nota, en })) });
+      if (!error) { quitarDeCola(lote); continue; }
+      if (esErrorDeRed(error)) { hayRed = false; break; }
+      if (error.status === 401 || /JWT/i.test(error.message || '')) { hayRed = false; aviso('avisoPlanilla', 'info', 'Tu sesión venció. Tus cambios están guardados en el celular; vuelve a entrar para enviarlos.'); break; }
+      quitarDeCola(lote);                               // la base los rechazó: no tiene sentido reintentar
+      aviso('avisoPlanilla', 'error', error.message || 'La base rechazó un cambio.');
+      if (P && P.partido.id === pid) recargar = true;
+    }
+  } catch (e) { hayRed = false; }
+  sincronizando = false; pintarSync();
+  if (recargar) await abrirPartido(P.partido.id, true);
+  if (!hayRed || leerCola().length) reintentar();
+}
+function reintentar() { clearTimeout(tReintento); if (leerCola().length) tReintento = setTimeout(sincronizar, 12000); }
+window.addEventListener('online', () => { pintarSync(); sincronizar(); });
+window.addEventListener('offline', pintarSync);
+window.addEventListener('beforeunload', (e) => { if (leerCola().length) { e.preventDefault(); e.returnValue = ''; } });
+
+// ---------- Lista de partidos ----------
+async function cargarLista() {
+  vista('vistaLista'); P = null; $('fecha').value = fecha;
+  $('listaPartidos').innerHTML = '<div class="vacio">Cargando…</div>';
+  const { data, error } = await sb.rpc('veedor_partidos', { p_fecha: fecha });
+  let lista, viejo = false;
+  if (error) {
+    if (esErrorDeRed(error)) {
+      const c = leerLocal('amc_lista_' + fecha, null);
+      if (!c) { $('listaPartidos').innerHTML = '<div class="vacio">Sin conexión y no hay datos guardados de este día.</div>'; return; }
+      lista = c; viejo = true;
+    } else { aviso('aviso', 'error', error.message); $('listaPartidos').innerHTML = ''; return; }
+  } else { lista = data.partidos; guardarLocal('amc_lista_' + fecha, lista); }
+  partidosDia = lista;
+  aviso('aviso', viejo ? 'info' : '', viejo ? 'Sin conexión: se muestran los datos guardados la última vez.' : '');
+  const canchas = [...new Set(lista.map((p) => p.cancha).filter(Boolean))].sort();
+  const sel = $('fCancha'), actual = sel.value;
+  sel.innerHTML = '<option value="">Todas las canchas</option>' + canchas.map((c) => `<option>${esc(c)}</option>`).join('');
+  if (canchas.includes(actual)) sel.value = actual;
+  pintarLista();
+}
+function pintarLista() {
+  const cancha = $('fCancha').value;
+  const l = partidosDia.filter((p) => !cancha || p.cancha === cancha);
+  if (!l.length) { $('listaPartidos').innerHTML = '<div class="vacio">No hay partidos programados para este día.</div>'; return; }
+  $('listaPartidos').innerHTML = l.map((p) => {
+    const tot = p.local_total + p.visitante_total, mar = p.local_marcados + p.visitante_marcados;
+    const chip = p.cerrada ? '<span class="chip cerrada">Cerrada</span>' : mar ? '<span class="chip curso">En curso</span>' : '<span class="chip nuevo">Sin iniciar</span>';
+    const fase = [p.fase, p.grupo ? 'Grupo ' + p.grupo : '', p.jornada ? 'Fecha ' + p.jornada : ''].filter(Boolean).join(' · ');
+    return `<button class="partido" data-id="${p.partido_id}">
+      <div class="meta"><span><b>${esc(p.hora)}</b></span><span>${esc(p.cancha || 'Sin cancha')}</span><span>Cat. <b>${esc(p.categoria)}</b></span><span>${esc(fase)}</span></div>
+      <div class="eq">${esc(p.local)}<span>vs</span>${esc(p.visitante)}</div>
+      <div class="avance">${chip}<span>Local ${p.local_marcados}/${p.local_total}</span><span>Visitante ${p.visitante_marcados}/${p.visitante_total}</span><span>${mar}/${tot} jugadores</span></div></button>`;
+  }).join('');
+}
+$('listaPartidos').addEventListener('click', (e) => { const b = e.target.closest('.partido'); if (b) abrirPartido(Number(b.dataset.id)); });
+$('fCancha').addEventListener('change', pintarLista);
+$('fecha').addEventListener('change', () => { if ($('fecha').value) { fecha = $('fecha').value; cargarLista(); } });
+$('diaAnt').addEventListener('click', () => { fecha = sumarDias(fecha, -1); cargarLista(); });
+$('diaSig').addEventListener('click', () => { fecha = sumarDias(fecha, 1); cargarLista(); });
+$('btnHoy').addEventListener('click', () => { fecha = hoyBogota(); cargarLista(); });
+$('btnRecargar').addEventListener('click', cargarLista);
+
+// ---------- Planilla de un partido ----------
+function jugadores() { return P.equipos.flatMap((e) => e.jugadores); }
+function jugadorPorId(id) { return jugadores().find((j) => j.planilla_id === id); }
+function fueraDeCategoria(cat, anio) {
+  if (/^\d{4}$/.test(String(cat))) return anio !== Number(cat) ? `Nació en ${anio}; la categoría es ${cat}` : null;
+  if (/sub.?-?\s?20/i.test(cat)) return (anio < 2006 || anio > 2008) ? `Nació en ${anio}; Sub-20 es 2006 a 2008` : null;
+  return null;
+}
+function aplicarCola() {
+  leerCola().filter((c) => c.partido === P.partido.id).forEach((c) => {
+    const j = jugadorPorId(c.planilla_id); if (j) { j.estado = c.estado; j.nota = c.nota; }
+  });
+}
+async function abrirPartido(id, silencioso) {
+  vista('vistaPlanilla'); pintarSync();
+  if (!silencioso) { $('equipos').innerHTML = '<div class="vacio">Cargando…</div>'; $('contadores').innerHTML = ''; $('tabs').innerHTML = ''; aviso('avisoPlanilla', '', ''); }
+  const { data, error } = await sb.rpc('veedor_planilla', { p_partido_id: id });
+  delCache = false;
+  if (error) {
+    const c = leerLocal('amc_planilla_' + id, null);
+    if (esErrorDeRed(error) && c) { P = c; delCache = true; }
+    else { aviso('avisoPlanilla', 'error', esErrorDeRed(error) ? 'Sin conexión y este partido no está guardado en el celular. Ábrelo una vez con señal antes de ir a la cancha.' : error.message); if (!P) { $('equipos').innerHTML = ''; } return; }
+  } else { P = data; guardarLocal('amc_planilla_' + id, P); }
+  aplicarCola();
+  if (delCache) aviso('avisoPlanilla', 'info', 'Sin conexión: estás viendo los datos guardados en el celular. Lo que marques se enviará cuando vuelva la señal.');
+  else if (!silencioso) aviso('avisoPlanilla', '', '');
+  pintarPlanilla(); cargarFotos();
+}
+function pintarPlanilla() {
+  const p = P.partido, cerrada = p.cerrada;
+  const fase = [p.fase, p.grupo ? 'Grupo ' + p.grupo : '', p.jornada ? 'Fecha ' + p.jornada : ''].filter(Boolean).join(' · ');
+  $('titulo').innerHTML = `${esc(P.equipos[0].nombre)} <span style="color:var(--gris)">vs</span> ${esc(P.equipos[1].nombre)}<small>${esc(p.hora)} · ${esc(p.cancha || 'Sin cancha')} · Cat. ${esc(p.categoria)} · ${esc(fase)}</small>`;
+  $('tabs').innerHTML = P.equipos.map((e, i) => `<button role="tab" data-i="${i}" aria-selected="${i === ladoActivo}">${i ? 'Visitante' : 'Local'} · ${esc(e.nombre)}</button>`).join('');
+  $('equipos').innerHTML = P.equipos.map((e, i) => `<section class="col" id="col${i}" ${i === ladoActivo ? '' : 'style="display:none"'}>
+      <h3><span>${i ? 'Visitante' : 'Local'}: ${esc(e.nombre)}</span><small id="res${i}"></small></h3>
+      <div id="lista${i}"></div></section>`).join('');
+  P.equipos.forEach((e, i) => pintarEquipo(i));
+  pintarContadores(); pintarPie();
+  $('bannerCierre').innerHTML = cerrada
+    ? `<div class="aviso ok"><b>Verificación cerrada</b> por ${esc(p.cerrada_por || '—')} el ${esc(fechaHora(p.cerrada_en))} — presentes ${p.presentes}, ausentes ${p.ausentes}, observaciones ${p.observaciones}.</div>` : '';
+}
+function filtroActivo() { return { q: norm($('buscar').value.trim()), pend: $('soloPend').checked }; }
+function pintarEquipo(i) {
+  const e = P.equipos[i], f = filtroActivo();
+  const vis = e.jugadores.filter((j) => (!f.pend || j.estado === 'pendiente') && (!f.q || norm(j.nombre + ' ' + j.apellido).includes(f.q) || String(j.camiseta ?? '') === f.q));
+  $('lista' + i).innerHTML = vis.length ? vis.map(tarjeta).join('') : '<div class="vacio">Nada para mostrar con ese filtro.</div>';
+  const marc = e.jugadores.filter((j) => j.estado !== 'pendiente').length;
+  $('res' + i).textContent = `${marc} de ${e.jugadores.length} verificados`;
+}
+function tarjeta(j) {
+  const cerrada = P.partido.cerrada, dis = cerrada ? 'disabled' : '';
+  const url = urlsFoto['fotos/' + j.foto];
+  const foto = j.foto && url ? `<button class="foto" data-foto="${j.planilla_id}" aria-label="Ver foto de ${esc(j.nombre)} ${esc(j.apellido)}" style="background-image:url('${esc(url)}');background-size:cover;background-position:center"></button>`
+    : `<div class="foto sin">${j.foto ? 'Cargando foto' : 'Sin foto'}</div>`;
+  const alertaCat = fueraDeCategoria(P.partido.categoria, j.anio_nac);
+  const marcas = [j.foto ? '' : '<span class="alerta">Sin foto</span>', j.documento ? '' : '<span class="alerta">Sin documento</span>', alertaCat ? `<span class="alerta">Revisar categoría: ${esc(alertaCat)}</span>` : ''].join(' ');
+  const cam = j.camiseta == null ? '<div class="cam sin" title="Sin camiseta">Sin<br>N°</div>' : `<div class="cam"><small>CAMISETA</small>${esc(j.camiseta)}</div>`;
+  return `<article class="jug ${j.estado}" id="j${j.planilla_id}">
+    <div class="dato">${foto}${cam}
+      <div class="quien"><b>${esc(j.apellido)} ${esc(j.nombre)}</b><span>${esc(j.doc_tipo)} ····${esc(j.doc_ultimos)} · ${j.edad} años</span><br>${marcas}</div></div>
+    <div class="estado" role="group" aria-label="Estado de ${esc(j.nombre)}">
+      <button class="p" data-e="presente" data-id="${j.planilla_id}" aria-pressed="${j.estado === 'presente'}" ${dis}>✓ Presente</button>
+      <button class="a" data-e="ausente" data-id="${j.planilla_id}" aria-pressed="${j.estado === 'ausente'}" ${dis}>✕ Ausente</button>
+      <button class="o" data-e="observacion" data-id="${j.planilla_id}" aria-pressed="${j.estado === 'observacion'}" ${dis}>! Observación</button></div>
+    ${j.estado === 'observacion' && j.nota ? `<div class="nota">Observación: ${esc(j.nota)}</div>` : ''}
+    <div class="acciones">${j.documento ? `<button class="link" data-doc="${j.planilla_id}">Ver documento</button>` : '<span></span>'}</div>
+  </article>`;
+}
+function actualizarTarjeta(j) {
+  const el = $('j' + j.planilla_id); if (!el) return;
+  const f = filtroActivo();
+  if (f.pend && j.estado !== 'pendiente') { el.remove(); } else { el.outerHTML = tarjeta(j); }
+  P.equipos.forEach((e, i) => { const marc = e.jugadores.filter((x) => x.estado !== 'pendiente').length; $('res' + i).textContent = `${marc} de ${e.jugadores.length} verificados`; });
+  pintarContadores();
+}
+function pintarContadores() {
+  const t = jugadores(), c = (e) => t.filter((j) => j.estado === e).length;
+  $('contadores').innerHTML = `<div class="p"><b>${c('presente')}</b>presentes</div><div class="a"><b>${c('ausente')}</b>ausentes</div><div class="o"><b>${c('observacion')}</b>observaciones</div><div><b>${c('pendiente')}</b>pendientes</div>`;
+}
+function pintarPie() {
+  const cerrada = P.partido.cerrada;
+  $('btnCerrar').hidden = cerrada; $('btnTodos').hidden = cerrada; $('btnReabrir').hidden = !(cerrada && rol === 'admin');
+  $('pie').hidden = cerrada && rol !== 'admin';
+}
+function marcar(id, estado, nota) {
+  const j = jugadorPorId(id); if (!j || P.partido.cerrada) return;
+  j.estado = estado; j.nota = estado === 'observacion' ? nota : null;
+  encolar({ partido: P.partido.id, planilla_id: id, estado, nota: j.nota, en: new Date().toISOString(), seq: ++SEQ });
+  guardarLocal('amc_planilla_' + P.partido.id, P);
+  actualizarTarjeta(j); pintarSync(); programarSync();
+}
+$('equipos').addEventListener('click', (e) => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.e) {
+    const id = Number(b.dataset.id), j = jugadorPorId(id);
+    if (b.dataset.e === 'observacion') { abrirObs(j); return; }
+    marcar(id, j.estado === b.dataset.e ? 'pendiente' : b.dataset.e);
+  } else if (b.dataset.doc) { verDocumento(Number(b.dataset.doc)); }
+  else if (b.dataset.foto) { verFoto(Number(b.dataset.foto)); }
+});
+$('tabs').addEventListener('click', (e) => {
+  const b = e.target.closest('button'); if (!b) return;
+  ladoActivo = Number(b.dataset.i);
+  [...$('tabs').children].forEach((x, i) => x.setAttribute('aria-selected', i === ladoActivo));
+  P.equipos.forEach((_, i) => { $('col' + i).style.display = i === ladoActivo ? '' : 'none'; });
+});
+$('buscar').addEventListener('input', () => P && P.equipos.forEach((_, i) => pintarEquipo(i)));
+$('soloPend').addEventListener('change', () => P && P.equipos.forEach((_, i) => pintarEquipo(i)));
+$('btnVolver').addEventListener('click', () => { cargarLista(); });
+$('btnRefrescar').addEventListener('click', async () => { await sincronizar(); abrirPartido(P.partido.id, true); });
+$('btnTodos').addEventListener('click', () => {
+  // En pantalla ancha se ven los dos equipos; en celular, solo el de la pestaña activa.
+  const equipos = matchMedia('(min-width: 900px)').matches ? P.equipos : [P.equipos[ladoActivo]];
+  const pend = equipos.flatMap((e) => e.jugadores).filter((j) => j.estado === 'pendiente');
+  const nombres = equipos.map((e) => e.nombre).join(' y ');
+  if (!pend.length) { aviso('avisoPlanilla', 'info', 'No hay jugadores pendientes.'); return; }
+  if (!confirm(`¿Marcar como presentes a los ${pend.length} jugadores pendientes de ${nombres}?`)) return;
+  pend.forEach((j) => marcar(j.planilla_id, 'presente'));
+});
+
+// ---------- Observación ----------
+let obsId = null;
+function abrirObs(j) {
+  obsId = j.planilla_id; $('obsTit').textContent = `Observación: ${j.apellido} ${j.nombre}`;
+  $('obsTxt').value = j.nota || ''; $('dObs').showModal(); $('obsTxt').focus();
+}
+$('formObs').addEventListener('submit', (e) => {
+  e.preventDefault(); const t = $('obsTxt').value.trim();
+  if (t.length < 3) { $('obsTxt').focus(); return; }
+  marcar(obsId, 'observacion', t); $('dObs').close();
+});
+$('obsCancel').addEventListener('click', () => $('dObs').close());
+
+// ---------- Fotos y documentos (enlaces temporales) ----------
+async function enlaces(bucket, rutas, seg) {
+  const falta = rutas.filter((r) => r && !urlsFoto[bucket + '/' + r]);
+  if (falta.length) {
+    const { data, error } = await sb.storage.from(bucket).createSignedUrls(falta, seg);
+    if (error) throw error;
+    data.forEach((d) => { if (d.signedUrl) urlsFoto[bucket + '/' + d.path] = d.signedUrl; });
+  }
+}
+async function cargarFotos() {
+  if (!navigator.onLine || delCache) return;
+  const rutas = jugadores().map((j) => j.foto).filter(Boolean);
+  try { await enlaces('fotos', rutas, 3600); } catch (e) { return; }
+  P.equipos.forEach((_, i) => pintarEquipo(i));
+}
+async function verDocumento(id) {
+  const j = jugadorPorId(id); if (!j || !j.documento) return;
+  const w = window.open('', '_blank');                    // se abre antes para que el navegador no lo bloquee
+  try {
+    const { data, error } = await sb.storage.from('documentos').createSignedUrl(j.documento, 300);
+    if (error) throw error;
+    if (w) w.location.href = data.signedUrl; else location.href = data.signedUrl;
+  } catch (e) { if (w) w.close(); aviso('avisoPlanilla', 'error', 'No se pudo abrir el documento (¿hay señal?).'); }
+}
+function verFoto(id) {
+  const j = jugadorPorId(id), url = j && urlsFoto['fotos/' + j.foto]; if (!url) return;
+  $('fotoTit').textContent = `${j.apellido} ${j.nombre} · camiseta ${j.camiseta ?? '—'}`;
+  $('fotoImg').src = url; $('fotoImg').alt = 'Foto de ' + j.nombre + ' ' + j.apellido; $('dFoto').showModal();
+}
+$('fotoCerrar').addEventListener('click', () => $('dFoto').close());
+
+// ---------- Cerrar y reabrir ----------
+$('btnCerrar').addEventListener('click', async () => {
+  await sincronizar();
+  if (leerCola().length) { aviso('avisoPlanilla', 'error', 'Hay cambios sin enviar. Espera a tener señal para cerrar la verificación.'); return; }
+  const t = jugadores(), c = (e) => t.filter((j) => j.estado === e).length;
+  const pend = c('pendiente'), min = P.partido.minimo;
+  const pres = P.equipos.map((e) => e.jugadores.filter((j) => j.estado === 'presente').length);
+  let h = `<p style="margin-top:0">Presentes <b>${c('presente')}</b> · Ausentes <b>${c('ausente')}</b> · Observaciones <b>${c('observacion')}</b> · Pendientes <b>${pend}</b></p>`;
+  P.equipos.forEach((e, i) => { if (pres[i] < min) h += `<div class="aviso info">${esc(e.nombre)} tiene ${pres[i]} presentes y el mínimo es ${min}: puede aplicar W.O.</div>`; });
+  if (pend) h += `<label style="display:flex;gap:8px;align-items:flex-start;font-weight:600"><input type="checkbox" id="pendAus" style="width:22px;height:22px;flex:none"> Marcar los ${pend} pendientes como ausentes (si no, no se puede cerrar)</label>`;
+  h += '<p style="color:var(--gris);margin-bottom:0">Al cerrar ya no se pueden cambiar las marcas. Solo un administrador puede reabrir.</p>';
+  $('cierreCuerpo').innerHTML = h; $('dCerrar').showModal();
+});
+$('cierreNo').addEventListener('click', () => $('dCerrar').close());
+$('cierreOk').addEventListener('click', async () => {
+  const marcaAus = $('pendAus') ? $('pendAus').checked : false;
+  const b = $('cierreOk'); b.disabled = true;
+  const { error } = await sb.rpc('veedor_cerrar', { p_partido_id: P.partido.id, p_pendientes_como_ausentes: marcaAus });
+  b.disabled = false;
+  if (error) { aviso('avisoPlanilla', 'error', esErrorDeRed(error) ? 'No hay señal para cerrar. Inténtalo de nuevo.' : error.message); $('dCerrar').close(); return; }
+  $('dCerrar').close(); aviso('avisoPlanilla', '', ''); await abrirPartido(P.partido.id, true);
+});
+$('btnReabrir').addEventListener('click', async () => {
+  if (!confirm('¿Reabrir la verificación de este partido?')) return;
+  const { error } = await sb.rpc('admin_reabrir_verificacion', { p_partido_id: P.partido.id });
+  if (error) { aviso('avisoPlanilla', 'error', error.message); return; }
+  await abrirPartido(P.partido.id);
+});
+
+// ---------- Arranque ----------
+(async () => {
+  pintarSync();
+  const { data } = await sb.auth.getSession();
+  if (data.session) await entrar(data.session.user); else verLogin();
+})();
+</script>
+</body>
+</html>
