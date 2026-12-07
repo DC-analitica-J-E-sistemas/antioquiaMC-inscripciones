@@ -78,6 +78,10 @@
   td.marcador { white-space: nowrap; text-align: center; }
   td.der { text-align: right; font-weight: 600; } td.izq { font-weight: 600; }
   td select.est { padding: 5px 6px; font-size: .85rem; width: auto; }
+  tr.pendiente td.der, tr.pendiente td.izq { color: var(--gris); font-style: italic; }
+  .sorteo td select { min-width: 220px; padding: 6px 8px; }
+  .sorteo td.cupo { font-weight: 650; white-space: nowrap; }
+  .sorteo h3 { margin: 16px 0 6px; font-size: .95rem; }
   tr.guardado td { background: rgba(18,176,74,.14); }
   .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 0 14px; }
   .check { display: flex; gap: 8px; align-items: flex-start; font-size: .9rem; color: var(--texto); margin: 12px 0; }
@@ -159,7 +163,7 @@
       <h2 style="margin:0 0 4px;font-size:1.1rem">Cargar fixture</h2>
       <p class="nota">Sube el archivo del generador de fixture (columnas <b>Jornada, Local, Visitante</b>). Si quieres, agrégale
         <b>Fecha, Hora, Cancha, Juez</b> (y <b>Categoría, Fase, Grupo</b>) antes de subirlo; lo que no traiga lo completas después en la pestaña Partidos.
-        Los equipos se buscan por nombre entre los inscritos de la categoría. Nada se guarda hasta que pulses <b>Importar</b>.</p>
+        Los equipos se buscan por nombre entre los inscritos de la categoría; si todavía no hay sorteo o llaves puedes escribir <b>EQUIPO 1</b>, <b>PRIMERO A</b> o <b>GANADOR 13</b> y quedan por definir (columna opcional <b>Numero</b> = número de partido). Nada se guarda hasta que pulses <b>Importar</b>.</p>
       <div class="grid">
         <div><label for="xCat">Categoría</label><select id="xCat"></select></div>
         <div><label for="xFase">Fase</label><input id="xFase" list="listaFases" value="GRUPOS" autocomplete="off"></div>
@@ -175,6 +179,23 @@
         <button type="button" id="btnXImportar" class="primario" disabled>2. Importar</button>
         <button type="button" id="btnXPlantilla" class="chico">⬇ Plantilla de ejemplo</button>
       </div>
+    </div>
+
+    <!-- ===== Sorteo y llaves (solo administrador) ===== -->
+    <div id="cardSorteo" class="card sorteo" style="margin-top:14px" hidden>
+      <h2 style="margin:0 0 4px;font-size:1.1rem">Sorteo y llaves</h2>
+      <p class="nota">Los partidos cargados con <b>EQUIPO 1…8</b> esperan el sorteo: elige qué equipo ocupa cada cupo y se actualizan todos sus partidos de una vez.
+        Las llaves (<b>PRIMERO A</b>, <b>GANADOR 13</b>…) se resuelven solas con el botón, cuando los grupos terminan o el partido de origen ya se jugó.
+        Si hay un empate que solo el torneo puede decidir (penales), asígnalo a mano aquí.</p>
+      <div class="barra">
+        <select id="sCat" aria-label="Categoría del sorteo"></select>
+        <span class="espacio"></span>
+        <button type="button" id="btnSResolver">Resolver llaves de esta categoría</button>
+        <button type="button" id="btnSResolverTodas" class="chico">Resolver de todas</button>
+        <button type="button" id="btnSGuardar" class="primario">Guardar cambios</button>
+      </div>
+      <div id="sMsg"></div>
+      <div id="sVista"></div>
     </div>
   </section>
 </main>
@@ -200,7 +221,7 @@
     <div class="pie-dlg"><button type="button" id="ejCancelar">Cancelar</button><button type="submit" class="primario" id="ejGuardar">Guardar cambios</button></div>
   </form>
 </dialog>
-<footer><picture><source media="(prefers-color-scheme: dark)" srcset="img/dc-logo-oscuro.png"><img class="logo-dc" src="img/dc-logo.png" alt="DC analítica J&amp;E sistemas" onerror="this.style.display='none'"></picture><br></footer>
+<footer><picture><source media="(prefers-color-scheme: dark)" srcset="img/dc-logo-oscuro.png"><img class="logo-dc" src="img/dc-logo.png" alt="DC analítica J&amp;E sistemas" onerror="this.style.display='none'"></picture><br>Diseña: DC analítica J&amp;E sistemas</footer>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.50.0/dist/umd/supabase.js"></script>
 <script>
@@ -236,7 +257,7 @@ function verLogin(mensaje) {
 }
 async function entrar(user) {
   const { data, error } = await sb.rpc('mi_rol');
-  if (data === 'veedor') { location.replace('veedor.html'); return; }
+  if (data === 'veedor') { location.replace('veedor.html'); return; }   // los veedores usan su propia página
   if (error || (data !== 'admin' && data !== 'resultados')) {   // tiene cuenta, pero no está autorizado
     await sb.auth.signOut(); verLogin('Tu usuario no tiene permisos para este panel.'); return;
   }
@@ -289,6 +310,7 @@ async function cargar() {
     const xAntes = $('xCat').value;
     $('xCat').innerHTML = '<option value="">(la que diga el archivo)</option>' + cats.map((c) => `<option>${esc(c)}</option>`).join('');
     if (cats.includes(xAntes)) $('xCat').value = xAntes;
+    llenarSorteoCats();
     $('fCat').innerHTML = '<option value="">Todas las categorías</option>' + cats.map((c) => `<option>${esc(c)}</option>`).join('');
     if (cats.includes(antes)) $('fCat').value = antes;
     $('estado').textContent = 'Actualizado a las ' + new Date().toLocaleTimeString('es-CO', { timeZone: 'America/Bogota', hour: '2-digit', minute: '2-digit' });
@@ -335,15 +357,16 @@ function filaPartido(r) {
   const adm = rol === 'admin', hm = r.hora ? String(r.hora).slice(0, 5) : '';
   const campo = (cls, tipo, val, extra = '') => adm ? `<input class="${cls}" data-c="${cls}" type="${tipo}" value="${esc(val)}" ${extra}>` : esc(val);
   const sinResultado = !['jugado', 'wo'].includes(r.estado);
-  return `<tr data-pid="${r.id}">
+  const bloq = r.pendiente ? ' disabled title="Falta definir los equipos (sorteo o llave)"' : '';
+  return `<tr data-pid="${r.id}"${r.pendiente ? ' class="pendiente"' : ''}>
     <td>${campo('f', 'date', r.fecha ?? '')}</td><td>${campo('h', 'time', hm)}</td>
     <td>${campo('t', 'text', r.cancha ?? '', 'maxlength="30"')}</td><td>${adm ? `<input class="t" data-c="a" type="text" value="${esc(r.arbitro ?? '')}" maxlength="60">` : esc(r.arbitro ?? '')}</td>
     <td><small>${esc(r.categoria)}<br>${esc(r.fase)}${r.grupo ? ' · ' + esc(r.grupo) : ''}${r.jornada ? ' · J' + r.jornada : ''}</small></td>
     <td class="der">${esc(r.local)}</td>
-    <td class="marcador"><input class="gol" data-c="gl" type="number" min="0" max="99" inputmode="numeric" value="${r.goles_local ?? ''}" aria-label="Goles local">
-      – <input class="gol" data-c="gv" type="number" min="0" max="99" inputmode="numeric" value="${r.goles_visitante ?? ''}" aria-label="Goles visitante"></td>
+    <td class="marcador"><input class="gol" data-c="gl" type="number" min="0" max="99" inputmode="numeric" value="${r.goles_local ?? ''}" aria-label="Goles local"${bloq}>
+      – <input class="gol" data-c="gv" type="number" min="0" max="99" inputmode="numeric" value="${r.goles_visitante ?? ''}" aria-label="Goles visitante"${bloq}></td>
     <td class="izq">${esc(r.visitante)}</td>
-    <td><select class="est" data-c="e" aria-label="Estado">${Object.entries(ESTADOS).map(([k, v]) => `<option value="${k}"${k === r.estado ? ' selected' : ''}>${v}</option>`).join('')}</select></td>
+    <td><select class="est" data-c="e" aria-label="Estado"${bloq}>${Object.entries(ESTADOS).map(([k, v]) => `<option value="${k}"${k === r.estado ? ' selected' : ''}>${v}</option>`).join('')}</select></td>
     <td style="white-space:nowrap"><button type="button" class="chico primario" data-acc="gpar">Guardar</button>${adm && sinResultado ? ' <button type="button" class="chico peligro" data-acc="bpar" title="Borrar este partido">🗑</button>' : ''}</td></tr>`;
 }
 function filaHtml(t, r) {
@@ -382,7 +405,7 @@ function render() {
   });
   const fix = tab === 'fix';
   $('vistaFix').hidden = !fix; ['barraBase', 'tabla', 'pieBase'].forEach((id) => { $(id).hidden = fix; });
-  $('barraPar').hidden = tab !== 'par'; if (fix) { $('chip').hidden = true; return; }
+  $('barraPar').hidden = tab !== 'par'; if (fix) { $('chip').hidden = true; renderSorteo(); return; }
   $('fCat').hidden = tab === 'rev'; $('fEstado').hidden = !(tab === 'insc' || tab === 'jug');
   if (tab === 'par') {                                   // los grupos que existen en la categoría elegida
     const cat = $('fCat').value, previo = $('fGrupo').value;
@@ -612,7 +635,8 @@ function horaHM(v) {
 }
 function leerFixture(filasCrudas) {
   const mapa = { jornada: 'jornada', local: 'local', visitante: 'visitante', fecha: 'fecha', hora: 'hora', cancha: 'cancha', juez: 'arbitro', arbitro: 'arbitro',
-    categoria: 'categoria', fase: 'fase', grupo: 'grupo', observaciones: 'observaciones', fechadepartido: 'fecha', ano: 'ano', anio: 'ano' };
+    categoria: 'categoria', fase: 'fase', grupo: 'grupo', observaciones: 'observaciones', fechadepartido: 'fecha', ano: 'ano', anio: 'ano',
+    numero: 'numero', partido: 'numero', numerodepartido: 'numero' };
   // El generador escribe los equipos como "2009 - NOMBRE": se quita el prefijo y se aprovecha como categoría.
   const cats = [...$('xCat').options].map((o) => o.value).filter(Boolean).sort((a, b) => b.length - a.length);
   const sinPrefijo = (t) => {
@@ -631,7 +655,7 @@ function leerFixture(filasCrudas) {
     partidos.push({
       fila: i + 2,                                                            // número de fila como se ve en Excel (la 1 son los títulos)
       categoria: String(o.categoria ?? '').trim() || pl.cat || pv.cat || $('xCat').value, fase: String(o.fase ?? '').trim() || $('xFase').value.trim(),
-      grupo: String(o.grupo ?? '').trim() || $('xGrupo').value.trim(), jornada: String(o.jornada ?? '').trim(),
+      grupo: String(o.grupo ?? '').trim() || $('xGrupo').value.trim(), jornada: String(o.jornada ?? '').trim(), numero: String(o.numero ?? '').trim(),
       fecha: fechaISO(o.fecha, String(o.ano ?? '').trim()), hora: horaHM(o.hora), cancha: String(o.cancha ?? '').trim(), arbitro: String(o.arbitro ?? '').trim(),
       local: l, visitante: v, observaciones: String(o.observaciones ?? '').trim() });
   });
@@ -679,9 +703,93 @@ $('xArchivo').addEventListener('change', leerArchivo);
 $('btnXValidar').addEventListener('click', () => enviarFixture(true));
 $('btnXImportar').addEventListener('click', () => { if (confirm('¿Importar estos partidos?')) enviarFixture(false); });
 $('btnXPlantilla').addEventListener('click', () => {
-  const csv = '﻿Categoria,Fase,Grupo,Jornada,Fecha,Hora,Cancha,Juez,Local,Visitante\n2009,GRUPOS,A,1,2026-12-05,08:00,Cancha 1,Juez 1,EQUIPO UNO,EQUIPO DOS\n';
+  const csv = '﻿Categoria,Fase,Grupo,Jornada,Numero,Fecha,Hora,Cancha,Juez,Local,Visitante\n2009,GRUPOS,A,1,1,2026-12-05,08:00,Cancha 1,Juez 1,EQUIPO UNO,EQUIPO DOS\n2009,GRUPOS,A,2,5,2026-12-06,08:00,Cancha 1,,EQUIPO 1,EQUIPO 3\n2009,SEMIFINAL ORO,,,13,2026-12-08,08:00,Cancha 1,,PRIMERO A,SEGUNDO B\n';
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' })); a.download = 'plantilla_fixture_AMC.csv'; a.click();
 });
+
+// ---------- Sorteo y llaves ----------
+// Cada partido guarda su etiqueta ("EQUIPO 3", "PRIMERO A", "GANADOR 13"); el equipo real se asigna aparte.
+const ordenEtiqueta = (e) => { const m = String(e).match(/^(\S+)\s+(.+)$/); const tipo = m ? m[1] : e; const base = { EQUIPO: 0, PRIMERO: 1, SEGUNDO: 2, TERCERO: 3, CUARTO: 4, GANADOR: 5, PERDEDOR: 6 }[tipo] ?? 9; return [base, m ? m[2] : '']; };
+const cmpEtiqueta = (a, b) => { const [x, xs] = ordenEtiqueta(a), [y, ys] = ordenEtiqueta(b); return x - y || cmp(xs, ys); };
+let SORTEO = { filas: [] };                      // lo que se pinta: [{etiqueta, inscActual, bloqueada, partidos}]
+function llenarSorteoCats() {
+  if (!$('sCat')) return;
+  const cats = [...new Set(D.par.filter((r) => r.local_etiqueta || r.visitante_etiqueta).map((r) => r.categoria))].sort(cmp);
+  const antes = $('sCat').value;
+  $('sCat').innerHTML = cats.length ? cats.map((c) => `<option>${esc(c)}</option>`).join('') : '<option value="">(no hay partidos por definir)</option>';
+  if (cats.includes(antes)) $('sCat').value = antes;
+}
+function renderSorteo() {
+  const card = $('cardSorteo'); card.hidden = rol !== 'admin'; if (rol !== 'admin') return;
+  const cat = $('sCat').value;
+  const partidos = D.par.filter((r) => r.categoria === cat);
+  const catId = partidos.length ? partidos[0].categoria_id : null;
+  const disponibles = D.insc.filter((i) => i.categoria === cat && !i.retirado).sort((a, b) => cmp(a.equipo, b.equipo));
+  const idDe = (nombre) => (D.insc.find((i) => i.categoria === cat && i.equipo === nombre) || {}).id ?? null;
+  const mapa = new Map();                        // etiqueta -> {inscActual, partidos, bloqueada}
+  for (const r of partidos) {
+    for (const lado of ['local', 'visitante']) {
+      const et = r[lado + '_etiqueta']; if (!et) continue;
+      const m = mapa.get(et) || { etiqueta: et, inscActual: null, partidos: 0, bloqueada: false };
+      m.partidos++; if (['jugado', 'wo'].includes(r.estado)) m.bloqueada = true;
+      if (r[lado] !== et) m.inscActual = idDe(r[lado]);                // si el nombre mostrado no es la etiqueta, ya tiene equipo
+      mapa.set(et, m);
+    }
+  }
+  SORTEO = { catId, filas: [...mapa.values()].sort((a, b) => cmpEtiqueta(a.etiqueta, b.etiqueta)) };
+  if (!SORTEO.filas.length) { $('sVista').innerHTML = '<div class="vacio">Esta categoría no tiene cupos ni llaves por definir. Carga el fixture con «EQUIPO 1…», «PRIMERO A»… para verlos aquí.</div>'; return; }
+  const sel = (f) => `<select data-et="${esc(f.etiqueta)}" data-antes="${f.inscActual ?? ''}" ${f.bloqueada ? 'disabled title="Ya tiene partidos jugados"' : ''}>
+      <option value="">— sin definir —</option>${disponibles.map((i) => `<option value="${i.id}"${i.id === f.inscActual ? ' selected' : ''}>${esc(i.equipo)}</option>`).join('')}</select>`;
+  const tabla = (filas, titulo) => filas.length ? `<h3>${titulo}</h3><div class="tabla-wrap"><table><thead><tr><th>Cupo</th><th>Equipo</th><th>Partidos</th></tr></thead><tbody>${
+    filas.map((f) => `<tr><td class="cupo">${esc(f.etiqueta)}</td><td>${sel(f)}</td><td>${f.partidos}</td></tr>`).join('')}</tbody></table></div>` : '';
+  const equipos = SORTEO.filas.filter((f) => f.etiqueta.startsWith('EQUIPO '));
+  const llaves = SORTEO.filas.filter((f) => !f.etiqueta.startsWith('EQUIPO '));
+  const sinSortear = equipos.filter((f) => f.inscActual == null).length;
+  $('sVista').innerHTML =
+    `<p class="nota">${disponibles.length} equipos inscritos en ${esc(cat)}${equipos.length ? ` · ${equipos.length - sinSortear} de ${equipos.length} cupos sorteados` : ''}.</p>` +
+    tabla(equipos, 'Sorteo (cupos)') + tabla(llaves, 'Llaves (se resuelven con el botón)');
+}
+async function guardarSorteo() {
+  const cambios = [...document.querySelectorAll('#sVista select[data-et]:not([disabled])')]
+    .map((s) => ({ et: s.dataset.et, antes: s.dataset.antes === '' ? null : Number(s.dataset.antes), ahora: s.value === '' ? null : Number(s.value) }))
+    .filter((c) => c.antes !== c.ahora);
+  if (!cambios.length) { aviso('', ''); $('sMsg').innerHTML = '<div class="aviso">No hay cambios por guardar.</div>'; return; }
+  const b = $('btnSGuardar'); b.disabled = true; b.textContent = 'Guardando…';
+  const errores = []; let hechos = 0;
+  const llamar = async (c, id) => {
+    const { error } = await sb.rpc('admin_asignar_etiqueta', { p_categoria_id: SORTEO.catId, p_etiqueta: c.et, p_inscripcion_id: id });
+    if (error) { if (/sesi|jwt|autoriz/i.test(error.message || '')) throw error; errores.push(`${c.et}: ${error.message}`); return false; } return true;
+  };
+  try {
+    // primero se liberan los cupos que cambian y luego se asignan: así se pueden intercambiar dos equipos
+    for (const c of cambios.filter((x) => x.antes != null)) if (!(await llamar(c, null))) c.fallo = true;
+    for (const c of cambios.filter((x) => x.ahora != null && !x.fallo)) if (await llamar(c, c.ahora)) hechos++; else c.fallo = true;
+    hechos += cambios.filter((x) => x.ahora == null && !x.fallo).length;
+  } catch (e) { b.disabled = false; b.textContent = 'Guardar cambios'; manejarError(e); return; }
+  b.disabled = false; b.textContent = 'Guardar cambios';
+  $('sMsg').innerHTML = (hechos ? `<div class="aviso ok">Guardado: ${hechos} cambio(s).</div>` : '') +
+    (errores.length ? `<div class="aviso error"><b>${errores.length} cambio(s) no se pudieron guardar:</b><ul class="lista err">${errores.map((m) => `<li>${esc(m)}</li>`).join('')}</ul></div>` : '');
+  await cargar();
+}
+async function resolverLlaves(todas) {
+  if (!todas && !SORTEO.catId) { $('sMsg').innerHTML = '<div class="aviso">Elige una categoría con llaves.</div>'; return; }
+  const btns = [$('btnSResolver'), $('btnSResolverTodas')]; btns.forEach((x) => { x.disabled = true; });
+  try {
+    const { data, error } = await sb.rpc('admin_resolver_llaves', { p_categoria_id: todas ? null : SORTEO.catId });
+    if (error) throw error;
+    const res = data.resueltas || [], pen = data.pendientes || [];
+    const li = (a, f) => a.slice(0, 150).map((x) => `<li>${f(x)}</li>`).join('') + (a.length > 150 ? `<li>… y ${a.length - 150} más</li>` : '');
+    $('sMsg').innerHTML =
+      (res.length ? `<div class="aviso ok"><b>${res.length} llave(s) resuelta(s):</b><ul class="lista">${li(res, (x) => `${esc(x.categoria)} · ${esc(x.etiqueta)} → <b>${esc(x.equipo)}</b>`)}</ul></div>` : '<div class="aviso">No había llaves listas para resolver.</div>') +
+      (pen.length ? `<div class="aviso"><b>${pen.length} pendiente(s):</b><ul class="lista amb">${li(pen, (x) => `${esc(x.categoria)} · ${esc(x.etiqueta)}: ${esc(x.motivo)}`)}</ul></div>` : '');
+    await cargar();
+  } catch (e) { manejarError(e); }
+  btns.forEach((x) => { x.disabled = false; });
+}
+$('sCat').addEventListener('change', () => { $('sMsg').innerHTML = ''; renderSorteo(); });
+$('btnSGuardar').addEventListener('click', guardarSorteo);
+$('btnSResolver').addEventListener('click', () => resolverLlaves(false));
+$('btnSResolverTodas').addEventListener('click', () => { if (confirm('¿Resolver las llaves de todas las categorías que ya estén listas?')) resolverLlaves(true); });
 
 // ---------- Editar un jugador (datos, documento y foto) ----------
 const TIPOS_DOC = [['RC', 'Registro civil'], ['TI', 'Tarjeta de identidad'], ['CC', 'Cédula de ciudadanía'], ['CE', 'Cédula de extranjería'], ['PA', 'Pasaporte']];
