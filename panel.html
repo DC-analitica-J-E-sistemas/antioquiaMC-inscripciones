@@ -79,6 +79,10 @@
   td.der { text-align: right; font-weight: 600; } td.izq { font-weight: 600; }
   td select.est { padding: 5px 6px; font-size: .85rem; width: auto; }
   tr.pendiente td.der, tr.pendiente td.izq { color: var(--gris); font-style: italic; }
+  tr.choque td { background: rgba(255, 90, 90, .09); }
+  tr.choque td:first-child { box-shadow: inset 4px 0 0 var(--rojo); }
+  .choque-tag { margin-top: 4px; font-size: .75rem; font-weight: 700; color: var(--rojo); white-space: normal; max-width: 150px; }
+  #btnChoques.activo { border-color: var(--rojo); color: var(--rojo); }
   .sorteo td select { min-width: 220px; padding: 6px 8px; }
   .sorteo td.cupo { font-weight: 650; white-space: nowrap; }
   .sorteo h3 { margin: 16px 0 6px; font-size: .95rem; }
@@ -145,6 +149,7 @@
       </select>
       <input id="fFecha" type="date" aria-label="Fecha" title="Solo esta fecha">
       <button type="button" id="btnLimpiarFecha" class="chico">Todas las fechas</button>
+      <button type="button" id="btnChoques" class="chico" title="Partidos en la misma cancha con menos de 90 minutos de diferencia">⚠ Choques</button>
     </div>
     <div id="chip" class="chip" hidden></div>
 
@@ -335,7 +340,7 @@ function filtros() {
       .sort((x, y) => cmp(x.categoria, y.categoria) || cmp(x.equipo, y.equipo)),
     par: () => {
       const g = $('fGrupo').value, pe = $('fPEstado').value, fe = $('fFecha').value;
-      return D.par.filter((r) => okCat(r) && (!g || (r.grupo ?? '') === g) && (!fe || r.fecha === fe) &&
+      return D.par.filter((r) => okCat(r) && (!g || (r.grupo ?? '') === g) && (!fe || r.fecha === fe) && (!soloChoques || conChoque(r)) &&
         (!pe || (pe === 'jug' ? ['jugado', 'wo'].includes(r.estado) : !['jugado', 'wo'].includes(r.estado))) &&
         okTxt([r.local, r.visitante, r.cancha, r.arbitro]))
         .sort((x, y) => (x.fecha ?? '9999').localeCompare(y.fecha ?? '9999') || (x.hora ?? '99').localeCompare(y.hora ?? '99') ||
@@ -353,14 +358,30 @@ const COLUMNAS = {
   par: ['Fecha', 'Hora', 'Cancha', 'Juez', 'Categoría · grupo', 'Local', 'Marcador', 'Visitante', 'Estado', '']
 };
 const ESTADOS = { programado: 'Programado', jugado: 'Jugado', aplazado: 'Aplazado', suspendido: 'Suspendido', wo: 'W.O.' };
+// ---------- Choques de cancha ----------
+// Dos partidos en la misma cancha, el mismo día, con menos de TURNO_MIN minutos entre uno y otro.
+const TURNO_MIN = 90;
+const aMin = (h) => { const m = /^(\d{1,2}):(\d{2})/.exec(String(h ?? '')); return m ? Number(m[1]) * 60 + Number(m[2]) : null; };
+const claveCancha = (c) => String(c ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim().toUpperCase();
+function choquesDe(id, fecha, hora, cancha) {
+  const m = aMin(hora), c = claveCancha(cancha); if (!fecha || m == null || !c) return [];
+  return D.par.filter((q) => q.id !== id && q.fecha === fecha && !['jugado', 'wo'].includes(q.estado) && claveCancha(q.cancha) === c &&
+    aMin(q.hora) != null && Math.abs(aMin(q.hora) - m) < TURNO_MIN).map((q) => ({ q, igual: aMin(q.hora) === m }));
+}
+const descPartido = (q) => `${q.categoria}${q.numero ? ' #' + q.numero : ''} (${q.local} vs ${q.visitante}) a las ${String(q.hora).slice(0, 5)}`;
+let soloChoques = false;
+const conChoque = (r) => !['jugado', 'wo'].includes(r.estado) && choquesDe(r.id, r.fecha, r.hora, r.cancha).length > 0;
+
 function filaPartido(r) {
   const adm = rol === 'admin', hm = r.hora ? String(r.hora).slice(0, 5) : '';
   const campo = (cls, tipo, val, extra = '') => adm ? `<input class="${cls}" data-c="${cls}" type="${tipo}" value="${esc(val)}" ${extra}>` : esc(val);
   const sinResultado = !['jugado', 'wo'].includes(r.estado);
   const bloq = r.pendiente ? ' disabled title="Falta definir los equipos (sorteo o llave)"' : '';
-  return `<tr data-pid="${r.id}"${r.pendiente ? ' class="pendiente"' : ''}>
+  const ch = ['jugado', 'wo'].includes(r.estado) ? [] : choquesDe(r.id, r.fecha, r.hora, r.cancha);
+  const tag = ch.length ? `<div class="choque-tag" title="${esc(ch.map((x) => descPartido(x.q)).join(' · '))}">⚠ ${ch.some((x) => x.igual) ? 'Cancha en uso' : 'Muy cerca de otro partido'}: ${esc(descPartido(ch[0].q))}</div>` : '';
+  return `<tr data-pid="${r.id}" class="${[r.pendiente ? 'pendiente' : '', ch.length ? 'choque' : ''].join(' ').trim()}">
     <td>${campo('f', 'date', r.fecha ?? '')}</td><td>${campo('h', 'time', hm)}</td>
-    <td>${campo('t', 'text', r.cancha ?? '', 'maxlength="30"')}</td><td>${adm ? `<input class="t" data-c="a" type="text" value="${esc(r.arbitro ?? '')}" maxlength="60">` : esc(r.arbitro ?? '')}</td>
+    <td>${campo('t', 'text', r.cancha ?? '', 'maxlength="30"')}${tag}</td><td>${adm ? `<input class="t" data-c="a" type="text" value="${esc(r.arbitro ?? '')}" maxlength="60">` : esc(r.arbitro ?? '')}</td>
     <td><small>${esc(r.categoria)}<br>${esc(r.fase)}${r.grupo ? ' · ' + esc(r.grupo) : ''}${r.jornada ? ' · J' + r.jornada : ''}</small></td>
     <td class="der">${esc(r.local)}</td>
     <td class="marcador"><input class="gol" data-c="gl" type="number" min="0" max="99" inputmode="numeric" value="${r.goles_local ?? ''}" aria-label="Goles local"${bloq}>
@@ -412,6 +433,11 @@ function render() {
     const gs = [...new Set(D.par.filter((r) => !cat || r.categoria === cat).map((r) => r.grupo ?? '').filter(Boolean))].sort(cmp);
     $('fGrupo').innerHTML = '<option value="">Todos los grupos</option>' + gs.map((g) => `<option>${esc(g)}</option>`).join('');
     if (gs.includes(previo)) $('fGrupo').value = previo;
+  }
+  if (tab === 'par') {
+    const n = D.par.filter(conChoque).length, b = $('btnChoques');
+    b.textContent = n ? `⚠ Choques (${n})` : '✓ Sin choques'; b.classList.toggle('activo', soloChoques && n > 0);
+    if (!n) soloChoques = false;
   }
   const chip = $('chip'); const ins = filtroInsc && D.insc.find((i) => i.id === filtroInsc);
   chip.hidden = !(tab === 'jug' && ins);
@@ -491,6 +517,7 @@ $('btnAnt').addEventListener('click', () => { pagina--; render(); });
 $('btnSig').addEventListener('click', () => { pagina++; render(); });
 $('btnActualizar').addEventListener('click', cargar);
 $('btnLimpiarFecha').addEventListener('click', () => { $('fFecha').value = ''; pagina = 1; render(); });
+$('btnChoques').addEventListener('click', () => { soloChoques = !soloChoques; pagina = 1; render(); });
 
 // ---------- Exportar a Excel (sin adjuntos: ni documentos ni fotos) ----------
 function cargarXLSX() {
@@ -567,6 +594,16 @@ async function guardarPartido(tr) {
   if (est === 'programado' && gl !== null && gv !== null) est = 'jugado';          // puso goles: es que se jugó
   if (['jugado', 'wo'].includes(est) && (gl === null || gv === null)) { aviso('error', `${r.local} vs ${r.visitante}: escribe los goles de los dos equipos.`); return; }
   if (!['jugado', 'wo'].includes(est)) { gl = null; gv = null; }                    // sin resultado no hay marcador
+  // Cambio manual de fecha, hora o cancha: se avisa ANTES de guardar si esa cancha ya está ocupada.
+  let cambioHorario = false;
+  if (rol === 'admin') {
+    const f0 = q('f') || null, h0 = q('h') || null, c0 = q('t') || null;
+    cambioHorario = f0 !== (r.fecha ?? null) || h0 !== (r.hora ? String(r.hora).slice(0, 5) : null) || (c0 ?? '') !== (r.cancha ?? '');
+    const ch = cambioHorario ? choquesDe(r.id, f0, h0, c0) : [];
+    const igual = ch.filter((x) => x.igual);
+    if (igual.length) { aviso('error', `Cancha en uso: ${c0} el ${f0} a las ${h0} ya tiene ${descPartido(igual[0].q)}. Cambia ese partido primero o elige otra cancha u hora.`); return; }
+    if (ch.length && !confirm(`⚠ ${c0} tiene otro partido muy cerca (menos de ${TURNO_MIN} minutos):\n\n${ch.map((x) => '• ' + descPartido(x.q)).join('\n')}\n\n¿Guardar de todos modos?`)) return;
+  }
   const btn = tr.querySelector('[data-acc="gpar"]'); btn.disabled = true; btn.textContent = '…';
   const avisos = [];
   try {
@@ -587,6 +624,7 @@ async function guardarPartido(tr) {
     tr.outerHTML = filaPartido(r);
     const nueva = document.querySelector(`tr[data-pid="${r.id}"]`); if (nueva) nueva.classList.add('guardado');
     aviso('ok', `Guardado: ${r.local} vs ${r.visitante}.` + (avisos.length ? ' ⚠ ' + avisos.join(' · ') : ''));
+    if (cambioHorario) render();                      // los avisos de choque de los otros partidos cambian
   } catch (e) { btn.disabled = false; btn.textContent = 'Guardar'; manejarError(e); }
 }
 async function borrarPartido(tr) {
