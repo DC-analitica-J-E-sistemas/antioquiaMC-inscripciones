@@ -79,7 +79,7 @@
   .jug { background: var(--card); border: 1.5px solid var(--linea); border-radius: 14px; padding: 10px; margin-bottom: 8px; }
   .jug.presente { border-color: var(--verde); background: #f4fbf6; }
   .jug.ausente { border-color: var(--rojo); background: #fff7f6; }
-  .jug.observacion { border-color: #c98a00; background: #fffaf0; }
+  .jug.conobs { box-shadow: inset 6px 0 0 #c98a00; }
   .jug .dato { display: flex; gap: 10px; align-items: center; }
   .foto { width: 64px; height: 76px; border-radius: 8px; object-fit: cover; background: #dfe5e1; border: 1px solid var(--linea); flex: none; padding: 0; cursor: zoom-in; }
   .foto.sin { display: grid; place-items: center; font-size: .7rem; color: var(--gris); text-align: center; cursor: default; }
@@ -185,10 +185,12 @@
 <dialog id="dObs">
   <form method="dialog" id="formObs">
     <h3 id="obsTit">Observación</h3>
-    <p style="margin:0 0 8px;color:var(--gris)">Cuenta qué pasa (por ejemplo: «el documento no coincide con la foto»).</p>
+    <p style="margin:0 0 8px;color:var(--gris)">Cuenta qué pasa (por ejemplo: «el documento no coincide con la foto»). La observación se suma a la marca de Presente o Ausente.</p>
+    <p id="obsAyuda" style="margin:0 0 8px;font-weight:600">Este jugador aún no está marcado: al guardar quedará como <b>presente</b>. Si no vino, márcalo Ausente primero.</p>
     <textarea id="obsTxt" maxlength="200" aria-label="Observación" required></textarea>
     <div class="botones">
       <button class="btn prim" type="submit">Guardar</button>
+      <button class="btn" type="button" id="obsQuitar" hidden>Quitar observación</button>
       <button class="btn" type="button" id="obsCancel">Cancelar</button>
     </div>
   </form>
@@ -219,6 +221,13 @@ const $ = (id) => document.getElementById(id);
 // ---------- Utilidades ----------
 // Todo lo que viene de la base se escapa antes de pintarlo.
 function esc(t) { return String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+// Nombres con mayúscula inicial (los delegados los escriben como quieren: «James radamel»).
+const PARTICULAS = new Set(['de', 'del', 'la', 'las', 'los', 'y']);
+function tc(t) {
+  return String(t ?? '').trim().toLowerCase().split(/\s+/).map((w, i) => (i > 0 && PARTICULAS.has(w)) ? w : w.replace(/(^|[-'])(\p{L})/gu, (m, a, b) => a + b.toUpperCase())).join(' ');
+}
+// «observacion» ya no es un estado: es una nota sobre presente o ausente (datos viejos del celular).
+function normalizar(pl) { pl.equipos.forEach((e) => e.jugadores.forEach((j) => { if (j.estado === 'observacion') j.estado = 'presente'; })); }
 function norm(t) { return String(t ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase(); }
 function hoyBogota() { return new Date().toLocaleDateString('en-CA', { timeZone: 'America/Bogota' }); }
 function sumarDias(iso, n) { const d = new Date(iso + 'T12:00:00'); d.setDate(d.getDate() + n); return d.toLocaleDateString('en-CA'); }
@@ -370,7 +379,7 @@ function fueraDeCategoria(cat, anio) {
 }
 function aplicarCola() {
   leerCola().filter((c) => c.partido === P.partido.id).forEach((c) => {
-    const j = jugadorPorId(c.planilla_id); if (j) { j.estado = c.estado; j.nota = c.nota; }
+    const j = jugadorPorId(c.planilla_id); if (j) { j.estado = c.estado === 'observacion' ? 'presente' : c.estado; j.nota = c.nota ?? null; }
   });
 }
 async function abrirPartido(id, silencioso) {
@@ -383,7 +392,7 @@ async function abrirPartido(id, silencioso) {
     if (esErrorDeRed(error) && c) { P = c; delCache = true; }
     else { aviso('avisoPlanilla', 'error', esErrorDeRed(error) ? 'Sin conexión y este partido no está guardado en el celular. Ábrelo una vez con señal antes de ir a la cancha.' : error.message); if (!P) { $('equipos').innerHTML = ''; } return; }
   } else { P = data; guardarLocal('amc_planilla_' + id, P); }
-  aplicarCola();
+  normalizar(P); aplicarCola();
   if (delCache) aviso('avisoPlanilla', 'info', 'Sin conexión: estás viendo los datos guardados en el celular. Lo que marques se enviará cuando vuelva la señal.');
   else if (!silencioso) aviso('avisoPlanilla', '', '');
   pintarPlanilla(); cargarFotos();
@@ -412,19 +421,19 @@ function pintarEquipo(i) {
 function tarjeta(j) {
   const cerrada = P.partido.cerrada, dis = cerrada ? 'disabled' : '';
   const url = urlsFoto['fotos/' + j.foto];
-  const foto = j.foto && url ? `<button class="foto" data-foto="${j.planilla_id}" aria-label="Ver foto de ${esc(j.nombre)} ${esc(j.apellido)}" style="background-image:url('${esc(url)}');background-size:cover;background-position:center"></button>`
+  const foto = j.foto && url ? `<button class="foto" data-foto="${j.planilla_id}" aria-label="Ver foto de ${esc(tc(j.nombre))} ${esc(tc(j.apellido))}" style="background-image:url('${esc(url)}');background-size:cover;background-position:center"></button>`
     : `<div class="foto sin">${j.foto ? 'Cargando foto' : 'Sin foto'}</div>`;
   const alertaCat = fueraDeCategoria(P.partido.categoria, j.anio_nac);
   const marcas = [j.foto ? '' : '<span class="alerta">Sin foto</span>', j.documento ? '' : '<span class="alerta">Sin documento</span>', alertaCat ? `<span class="alerta">Revisar categoría: ${esc(alertaCat)}</span>` : ''].join(' ');
   const cam = j.camiseta == null ? '<div class="cam sin" title="Sin camiseta">Sin<br>N°</div>' : `<div class="cam"><small>CAMISETA</small>${esc(j.camiseta)}</div>`;
-  return `<article class="jug ${j.estado}" id="j${j.planilla_id}">
+  return `<article class="jug ${j.estado}${j.nota ? ' conobs' : ''}" id="j${j.planilla_id}">
     <div class="dato">${foto}${cam}
-      <div class="quien"><b>${esc(j.apellido)} ${esc(j.nombre)}</b><span>${esc(j.doc_tipo)} ····${esc(j.doc_ultimos)} · ${j.edad} años</span><br>${marcas}</div></div>
-    <div class="estado" role="group" aria-label="Estado de ${esc(j.nombre)}">
+      <div class="quien"><b>${esc(tc(j.apellido))} ${esc(tc(j.nombre))}</b><span>${esc(j.doc_tipo)} ····${esc(j.doc_ultimos)} · ${j.edad} años</span><br>${marcas}</div></div>
+    <div class="estado" role="group" aria-label="Estado de ${esc(tc(j.nombre))}">
       <button class="p" data-e="presente" data-id="${j.planilla_id}" aria-pressed="${j.estado === 'presente'}" ${dis}>✓ Presente</button>
       <button class="a" data-e="ausente" data-id="${j.planilla_id}" aria-pressed="${j.estado === 'ausente'}" ${dis}>✕ Ausente</button>
-      <button class="o" data-e="observacion" data-id="${j.planilla_id}" aria-pressed="${j.estado === 'observacion'}" ${dis}>! Observación</button></div>
-    ${j.estado === 'observacion' && j.nota ? `<div class="nota">Observación: ${esc(j.nota)}</div>` : ''}
+      <button class="o" data-e="observacion" data-id="${j.planilla_id}" aria-pressed="${!!j.nota}" ${dis}>! Observación</button></div>
+    ${j.nota ? `<div class="nota">Observación: ${esc(j.nota)}</div>` : ''}
     <div class="acciones">${j.documento ? `<button class="link" data-doc="${j.planilla_id}">Ver documento</button>` : '<span></span>'}</div>
   </article>`;
 }
@@ -437,7 +446,7 @@ function actualizarTarjeta(j) {
 }
 function pintarContadores() {
   const t = jugadores(), c = (e) => t.filter((j) => j.estado === e).length;
-  $('contadores').innerHTML = `<div class="p"><b>${c('presente')}</b>presentes</div><div class="a"><b>${c('ausente')}</b>ausentes</div><div class="o"><b>${c('observacion')}</b>observaciones</div><div><b>${c('pendiente')}</b>pendientes</div>`;
+  $('contadores').innerHTML = `<div class="p"><b>${c('presente')}</b>presentes</div><div class="a"><b>${c('ausente')}</b>ausentes</div><div class="o"><b>${t.filter((j) => j.nota).length}</b>con observación</div><div><b>${c('pendiente')}</b>pendientes</div>`;
 }
 function pintarPie() {
   const cerrada = P.partido.cerrada;
@@ -446,7 +455,8 @@ function pintarPie() {
 }
 function marcar(id, estado, nota) {
   const j = jugadorPorId(id); if (!j || P.partido.cerrada) return;
-  j.estado = estado; j.nota = estado === 'observacion' ? nota : null;
+  j.estado = estado;
+  if (estado === 'pendiente') j.nota = null; else if (nota !== undefined) j.nota = nota;   // cambiar presente/ausente conserva la observación
   encolar({ partido: P.partido.id, planilla_id: id, estado, nota: j.nota, en: new Date().toISOString(), seq: ++SEQ });
   guardarLocal('amc_planilla_' + P.partido.id, P);
   actualizarTarjeta(j); pintarSync(); programarSync();
@@ -456,6 +466,7 @@ $('equipos').addEventListener('click', (e) => {
   if (b.dataset.e) {
     const id = Number(b.dataset.id), j = jugadorPorId(id);
     if (b.dataset.e === 'observacion') { abrirObs(j); return; }
+    if (j.estado === b.dataset.e && j.nota && !confirm('Este jugador tiene una observación. Si quitas la marca, la observación también se borra. ¿Continuar?')) return;
     marcar(id, j.estado === b.dataset.e ? 'pendiente' : b.dataset.e);
   } else if (b.dataset.doc) { verDocumento(Number(b.dataset.doc)); }
   else if (b.dataset.foto) { verFoto(Number(b.dataset.foto)); }
@@ -483,14 +494,17 @@ $('btnTodos').addEventListener('click', () => {
 // ---------- Observación ----------
 let obsId = null;
 function abrirObs(j) {
-  obsId = j.planilla_id; $('obsTit').textContent = `Observación: ${j.apellido} ${j.nombre}`;
+  obsId = j.planilla_id; $('obsTit').textContent = `Observación: ${tc(j.apellido)} ${tc(j.nombre)}`;
+  $('obsQuitar').hidden = !j.nota; $('obsAyuda').hidden = j.estado !== 'pendiente';
   $('obsTxt').value = j.nota || ''; $('dObs').showModal(); $('obsTxt').focus();
 }
 $('formObs').addEventListener('submit', (e) => {
   e.preventDefault(); const t = $('obsTxt').value.trim();
   if (t.length < 3) { $('obsTxt').focus(); return; }
-  marcar(obsId, 'observacion', t); $('dObs').close();
+  const j = jugadorPorId(obsId);
+  marcar(obsId, j.estado === 'pendiente' ? 'presente' : j.estado, t); $('dObs').close();   // la observación no cambia la asistencia
 });
+$('obsQuitar').addEventListener('click', () => { const j = jugadorPorId(obsId); marcar(obsId, j.estado, null); $('dObs').close(); });
 $('obsCancel').addEventListener('click', () => $('dObs').close());
 
 // ---------- Fotos y documentos (enlaces temporales) ----------
@@ -519,8 +533,8 @@ async function verDocumento(id) {
 }
 function verFoto(id) {
   const j = jugadorPorId(id), url = j && urlsFoto['fotos/' + j.foto]; if (!url) return;
-  $('fotoTit').textContent = `${j.apellido} ${j.nombre} · camiseta ${j.camiseta ?? '—'}`;
-  $('fotoImg').src = url; $('fotoImg').alt = 'Foto de ' + j.nombre + ' ' + j.apellido; $('dFoto').showModal();
+  $('fotoTit').textContent = `${tc(j.apellido)} ${tc(j.nombre)} · camiseta ${j.camiseta ?? '—'}`;
+  $('fotoImg').src = url; $('fotoImg').alt = 'Foto de ' + tc(j.nombre) + ' ' + tc(j.apellido); $('dFoto').showModal();
 }
 $('fotoCerrar').addEventListener('click', () => $('dFoto').close());
 
@@ -531,10 +545,14 @@ $('btnCerrar').addEventListener('click', async () => {
   const t = jugadores(), c = (e) => t.filter((j) => j.estado === e).length;
   const pend = c('pendiente'), min = P.partido.minimo;
   const pres = P.equipos.map((e) => e.jugadores.filter((j) => j.estado === 'presente').length);
-  let h = `<p style="margin-top:0">Presentes <b>${c('presente')}</b> · Ausentes <b>${c('ausente')}</b> · Observaciones <b>${c('observacion')}</b> · Pendientes <b>${pend}</b></p>`;
+  let h = `<p style="margin-top:0">Presentes <b>${c('presente')}</b> · Ausentes <b>${c('ausente')}</b> · Con observación <b>${t.filter((j) => j.nota).length}</b> · Pendientes <b>${pend}</b></p>`;
   P.equipos.forEach((e, i) => { if (pres[i] < min) h += `<div class="aviso info">${esc(e.nombre)} tiene ${pres[i]} presentes y el mínimo es ${min}: puede aplicar W.O.</div>`; });
+  P.equipos.forEach((e) => {
+    const aus = e.jugadores.filter((j) => j.estado === 'ausente');
+    if (aus.length) h += `<div class="aviso info"><b>Ausentes de ${esc(e.nombre)}:</b> ${aus.map((j) => `${j.camiseta ?? 's/n'} ${esc(tc(j.apellido))} ${esc(tc(j.nombre))}`).join(' · ')}</div>`;
+  });
   if (pend) h += `<label style="display:flex;gap:8px;align-items:flex-start;font-weight:600"><input type="checkbox" id="pendAus" style="width:22px;height:22px;flex:none"> Marcar los ${pend} pendientes como ausentes (si no, no se puede cerrar)</label>`;
-  h += '<p style="color:var(--gris);margin-bottom:0">Al cerrar ya no se pueden cambiar las marcas. Solo un administrador puede reabrir.</p>';
+  h += '<p style="color:var(--gris);margin-bottom:0">Revisa que los ausentes sean correctos: al cerrar ya no se pueden cambiar las marcas y solo un administrador puede reabrir.</p>';
   $('cierreCuerpo').innerHTML = h; $('dCerrar').showModal();
 });
 $('cierreNo').addEventListener('click', () => $('dCerrar').close());
