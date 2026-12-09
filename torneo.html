@@ -66,6 +66,8 @@
     <button type="button" data-v="prog" class="activo">Programación</button>
     <button type="button" data-v="res">Resultados</button>
     <button type="button" data-v="pos">Posiciones</button>
+    <button type="button" data-v="gol">Goleadores</button>
+    <button type="button" data-v="tar">Tarjetas</button>
   </div>
   <div class="filtros">
     <select id="fCat" aria-label="Categoría"></select>
@@ -76,7 +78,7 @@
   <div id="contenido"><div class="vacio">Cargando…</div></div>
   <p class="pie" id="pie"></p>
 </main>
-<footer>DC analítica J&amp;E sistemas</footer>
+<footer>Organiza: DC analítica J&amp;E sistemas</footer>
 
 <script>
 // =====================================================================
@@ -87,7 +89,7 @@ const SUPABASE_KEY = "sb_publishable_4JPe8F2TewAOi4OlNsu1kQ_nEpz9rCy";
 const REFRESCAR_SEG = 60;       // se actualiza sola cada minuto
 // =====================================================================
 const $ = (id) => document.getElementById(id);
-const D = { par: [], pos: [] };
+const D = { par: [], pos: [], gol: [], tar: [] };
 let vista = 'prog';
 
 // Todo lo que viene de la base de datos se escapa antes de pintarlo.
@@ -109,8 +111,11 @@ async function leer(vistaSql, orden) {
 async function cargar() {
   try {
     const [par, pos] = await Promise.all([leer('v_programacion_publica', 'id'), leer('v_tabla_posiciones', 'categoria,fase,grupo,posicion')]);
-    D.par = par; D.pos = pos; llenarFiltros(); render();
-    $('pie').textContent = 'Actualizado a las ' + new Date().toLocaleTimeString('es-CO', { timeZone: 'America/Bogota', hour: '2-digit', minute: '2-digit' });
+    D.par = par; D.pos = pos;
+    // Goleadores y tarjetas: si esas vistas aún no existen, el resto de la página sigue funcionando.
+    [D.gol, D.tar] = await Promise.all([leer('v_goleadores', 'categoria,goles.desc,jugador').catch(() => []), leer('v_tarjetas', 'categoria,rojas.desc,amarillas.desc,jugador').catch(() => [])]);
+    llenarFiltros(); render();
+    $('pie').textContent = 'Actualizado a las ' + new Date().toLocaleTimeString('es-CO', { timeZone: 'America/Bogota', hour: '2-digit', minute: '2-digit' }) + ' · se actualiza solo cada minuto';
   } catch (e) {
     $('pie').textContent = ''; if (!D.par.length) $('contenido').innerHTML = '<div class="vacio">No se pudo cargar la información. Revisa tu conexión e intenta de nuevo.</div>';
   }
@@ -166,13 +171,28 @@ function tablaPosiciones() {
       </tbody></table></div>`;
   }).join('') + '<p class="pie">Puntos: victoria 3, empate 1. Desempate: diferencia de gol, goles a favor y menos goles en contra.</p>';
 }
+// Goleadores (columnas: goles) y tarjetas (amarillas y rojas), una tabla por categoría.
+function tablaJugadores(filas, cols, vacio) {
+  const cat = $('fCat').value, t = norm($('fTexto').value);
+  const f = filas.filter((r) => (!cat || r.categoria === cat) && (!t || norm(r.jugador + ' ' + r.equipo).includes(t)));
+  if (!f.length) return `<div class="vacio">${vacio}</div>`;
+  const porCat = new Map(); for (const r of f) { if (!porCat.has(r.categoria)) porCat.set(r.categoria, []); porCat.get(r.categoria).push(r); }
+  return [...porCat.entries()].map(([c, rs]) => {
+    let pos = 0, ant = null;
+    const filasHtml = rs.map((r, i) => { const k = cols.map(([campo]) => r[campo]).join('|'); if (k !== ant) { pos = i + 1; ant = k; }
+      return `<tr><td>${pos}</td><td class="eq">${esc(r.jugador)}${r.camiseta != null ? ` <small>(#${esc(r.camiseta)})</small>` : ''}</td><td class="eq">${esc(r.equipo)}</td>${cols.map(([campo]) => `<td class="pts">${r[campo]}</td>`).join('')}</tr>`; }).join('');
+    return `<div class="tabla-wrap"><h3>${esc(c)}</h3><table><thead><tr><th>#</th><th class="eq">Jugador</th><th class="eq">Equipo</th>${cols.map(([, n]) => `<th>${n}</th>`).join('')}</tr></thead><tbody>${filasHtml}</tbody></table></div>`;
+  }).join('');
+}
 function render() {
   document.querySelectorAll('#tabs button').forEach((b) => b.classList.toggle('activo', b.dataset.v === vista));
-  $('fDia').hidden = vista === 'pos';
+  $('fDia').hidden = vista === 'pos' || vista === 'gol' || vista === 'tar'; $('fGrupo').hidden = vista === 'gol' || vista === 'tar';
   const f = filtrados();
   const orden = (a, b) => (a.fecha ?? '9999').localeCompare(b.fecha ?? '9999') || (a.hora ?? '99').localeCompare(b.hora ?? '99') || cmp(a.cancha, b.cancha) || a.id - b.id;
   if (vista === 'prog') $('contenido').innerHTML = listaPartidos(f.filter((p) => !JUGADO(p)).sort(orden), true, 'No hay partidos pendientes con esos filtros.');
   else if (vista === 'res') $('contenido').innerHTML = listaPartidos(f.filter(JUGADO).sort((a, b) => orden(b, a)), true, 'Todavía no hay resultados con esos filtros.');
+  else if (vista === 'gol') $('contenido').innerHTML = tablaJugadores(D.gol, [['goles', 'Goles']], 'Todavía no hay goles registrados.');
+  else if (vista === 'tar') $('contenido').innerHTML = tablaJugadores(D.tar, [['amarillas', '🟨'], ['rojas', '🟥']], 'Todavía no hay tarjetas registradas.');
   else $('contenido').innerHTML = tablaPosiciones();
 }
 $('tabs').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) { vista = b.dataset.v; render(); } });
