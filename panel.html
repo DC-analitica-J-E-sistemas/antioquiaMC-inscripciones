@@ -78,6 +78,13 @@
   td.marcador { white-space: nowrap; text-align: center; }
   td.der { text-align: right; font-weight: 600; } td.izq { font-weight: 600; }
   td select.est { padding: 5px 6px; font-size: .85rem; width: auto; }
+  .ev-eq { margin-top: 12px; } .ev-eq h3 { font-size: .95rem; margin: 0 0 6px; }
+  .ev-j { display: flex; align-items: center; gap: 6px; padding: 5px 0; border-bottom: 1px solid var(--linea); }
+  .ev-j .n { flex: 1; font-size: .9rem; } .ev-j .c { display: inline-block; min-width: 28px; font-weight: 700; color: var(--acento); }
+  .ev-j.aus .n { opacity: .45; } .ev-j .marcas { font-size: .8rem; white-space: nowrap; }
+  .ev-j .marcas button { border: 0; background: none; cursor: pointer; font-size: .8rem; color: var(--texto); padding: 0 2px; }
+  .ev-j button.b { font-size: 1.1rem; padding: 4px 7px; border: 1px solid var(--linea); border-radius: 8px; background: none; cursor: pointer; }
+  .ev-ok { color: var(--acento); } .ev-mal { color: var(--ambar); }
   tr.pendiente td.der, tr.pendiente td.izq { color: var(--gris); font-style: italic; }
   tr.choque td { background: rgba(255, 90, 90, .09); }
   tr.choque td:first-child { box-shadow: inset 4px 0 0 var(--rojo); }
@@ -225,6 +232,19 @@
       <input id="ejDocArchivo" type="file" accept="image/jpeg,image/png,application/pdf" style="margin-top:8px"><p class="nota" id="ejDocInfo">Déjalo vacío para conservar el actual (JPG, PNG o PDF, máx. 10 MB).</p></div></div>
     <div class="pie-dlg"><button type="button" id="ejCancelar">Cancelar</button><button type="submit" class="primario" id="ejGuardar">Guardar cambios</button></div>
   </form>
+</dialog>
+
+<dialog id="dlgEv">
+  <div class="dlg">
+    <h2 id="evTit">Eventos del partido</h2>
+    <p class="sub" id="evSub"></p>
+    <div id="evAviso"></div>
+    <div class="fila2"><div><label for="evMin">Minuto (opcional)</label><input id="evMin" type="number" min="0" max="130" inputmode="numeric" placeholder="ej. 23"></div>
+      <div><label for="evBuscar">Buscar jugador</label><input id="evBuscar" placeholder="camiseta o apellido"></div></div>
+    <div id="evCuerpo"></div>
+    <p class="nota" id="evCuadre"></p>
+    <div style="text-align:right;margin-top:12px"><button type="button" class="chico" id="evCerrar">Cerrar</button></div>
+  </div>
 </dialog>
 <footer><picture><source media="(prefers-color-scheme: dark)" srcset="img/dc-logo-oscuro.png"><img class="logo-dc" src="img/dc-logo.png" alt="DC analítica J&amp;E sistemas" onerror="this.style.display='none'"></picture><br>Diseña: DC analítica J&amp;E sistemas</footer>
 
@@ -388,7 +408,7 @@ function filaPartido(r) {
       – <input class="gol" data-c="gv" type="number" min="0" max="99" inputmode="numeric" value="${r.goles_visitante ?? ''}" aria-label="Goles visitante"${bloq}></td>
     <td class="izq">${esc(r.visitante)}</td>
     <td><select class="est" data-c="e" aria-label="Estado"${bloq}>${Object.entries(ESTADOS).map(([k, v]) => `<option value="${k}"${k === r.estado ? ' selected' : ''}>${v}</option>`).join('')}</select></td>
-    <td style="white-space:nowrap"><button type="button" class="chico primario" data-acc="gpar">Guardar</button>${adm && sinResultado ? ' <button type="button" class="chico peligro" data-acc="bpar" title="Borrar este partido">🗑</button>' : ''}</td></tr>`;
+    <td style="white-space:nowrap"><button type="button" class="chico primario" data-acc="gpar">Guardar</button>${r.pendiente ? '' : ' <button type="button" class="chico" data-acc="evt" title="Goles y tarjetas por jugador">⚽ Eventos</button>'}${adm && sinResultado ? ' <button type="button" class="chico peligro" data-acc="bpar" title="Borrar este partido">🗑</button>' : ''}</td></tr>`;
 }
 function filaHtml(t, r) {
   if (t === 'par') return filaPartido(r);
@@ -502,6 +522,7 @@ $('tabla').addEventListener('click', (e) => {
   if (acc === 'ret') cambiarRetiro(Number(el.dataset.id));
   else if (acc === 'gpar') guardarPartido(el.closest('tr'));
   else if (acc === 'bpar') borrarPartido(el.closest('tr'));
+  else if (acc === 'evt') abrirEventos(Number(el.closest('tr').dataset.pid));
   else if (acc === 'xls') exportar(Number(el.dataset.id));
   else if (acc === 'ver') { filtroInsc = Number(el.dataset.id); tab = 'jug'; pagina = 1; $('fCat').value = ''; $('fEstado').value = ''; $('fTexto').value = ''; render(); }
   else if (acc === 'doc') abrirDocumento(el.dataset.ruta);
@@ -627,6 +648,51 @@ async function guardarPartido(tr) {
     if (cambioHorario) render();                      // los avisos de choque de los otros partidos cambian
   } catch (e) { btn.disabled = false; btn.textContent = 'Guardar'; manejarError(e); }
 }
+// ---------- Goles y tarjetas por jugador ----------
+let evPid = null, evData = null;
+const EV_ICO = { gol: '⚽', autogol: '⚽ AG', amarilla: '🟨', roja: '🟥' };
+async function abrirEventos(pid) {
+  evPid = pid; $('evMin').value = ''; $('evBuscar').value = ''; $('evAviso').innerHTML = ''; $('evCuerpo').innerHTML = 'Cargando…';
+  const r = D.par.find((x) => x.id === pid);
+  $('evTit').textContent = `${r.local} vs ${r.visitante}`; $('evSub').textContent = `${r.categoria} · ${r.fecha ?? ''} ${r.hora ? String(r.hora).slice(0, 5) : ''}`;
+  if (!$('dlgEv').open) $('dlgEv').showModal();
+  await recargarEventos();
+}
+async function recargarEventos() {
+  try {
+    const { data, error } = await sb.rpc('eventos_listar', { p_partido_id: evPid }); if (error) throw error;
+    evData = data; pintarEventos();
+  } catch (e) { $('evCuerpo').innerHTML = ''; $('evAviso').innerHTML = `<div class="aviso error">${esc((e && e.message) || 'No se pudo cargar')}</div>`; }
+}
+function pintarEventos() {
+  const d = evData, q = $('evBuscar').value.trim().toLowerCase();
+  const porJug = {}; d.eventos.forEach((v) => { (porJug[v.planilla_id] ||= []).push(v); });
+  $('evCuerpo').innerHTML = d.equipos.map((eq) => `<div class="ev-eq"><h3>${esc(eq.equipo)} <small>(${eq.lado})</small></h3>` +
+    eq.jugadores.filter((j) => !q || `${j.camiseta} ${j.nombre} ${j.apellido}`.toLowerCase().includes(q)).map((j) => {
+      const marcas = (porJug[j.planilla_id] || []).map((v) => `<span>${EV_ICO[v.tipo]}${v.minuto != null ? " " + v.minuto + "'" : ''} <button type="button" data-evdel="${v.id}" title="Quitar">✕</button></span>`).join(' ');
+      const aus = d.equipos.some((x) => x.jugadores.some((y) => y.marcado)) && !j.presente;
+      return `<div class="ev-j${aus ? ' aus' : ''}" data-pl="${j.planilla_id}"><span class="n"><span class="c">${j.camiseta ?? '–'}</span> ${esc(j.apellido)} ${esc(j.nombre)}${aus ? ' <small>(no marcado presente)</small>' : ''}</span>
+        <span class="marcas">${marcas}</span>
+        <button type="button" class="b" data-evadd="gol" title="Gol">⚽</button><button type="button" class="b" data-evadd="autogol" title="Autogol (cuenta para el rival)">AG</button><button type="button" class="b" data-evadd="amarilla" title="Amarilla">🟨</button><button type="button" class="b" data-evadd="roja" title="Roja">🟥</button></div>`;
+    }).join('') + '</div>').join('');
+  const g = (lado) => d.eventos.filter((v) => (v.tipo === 'gol' && v.lado === lado) || (v.tipo === 'autogol' && v.lado !== lado)).length;
+  const gl = g('local'), gv = g('visitante'), p = d.partido;
+  const hay = p.goles_local != null && p.goles_visitante != null;
+  $('evCuadre').className = 'nota ' + (!hay || (gl === p.goles_local && gv === p.goles_visitante) ? 'ev-ok' : 'ev-mal');
+  $('evCuadre').textContent = hay ? `Goles registrados por jugador: ${gl} – ${gv}. Marcador del partido: ${p.goles_local} – ${p.goles_visitante}.` + (gl === p.goles_local && gv === p.goles_visitante ? ' ✓ Cuadra.' : ' ⚠ No coincide: revisa los goles o el marcador.')
+    : `Goles registrados por jugador: ${gl} – ${gv}. El partido aún no tiene marcador: guárdalo en la tabla.`;
+}
+async function evAccion(fn, args) {
+  try { const { error } = await sb.rpc(fn, args); if (error) throw error; $('evAviso').innerHTML = ''; await recargarEventos(); }
+  catch (e) { $('evAviso').innerHTML = `<div class="aviso error">${esc((e && e.message) || 'Error')}</div>`; }
+}
+$('evCuerpo').addEventListener('click', (e) => {
+  const a = e.target.closest('[data-evadd]'), x = e.target.closest('[data-evdel]');
+  if (a) { const min = $('evMin').value.trim(); evAccion('evento_registrar', { p_partido_id: evPid, p_planilla_id: Number(a.closest('.ev-j').dataset.pl), p_tipo: a.dataset.evadd, p_minuto: min === '' ? null : Number(min) }); }
+  else if (x) evAccion('evento_borrar', { p_id: Number(x.dataset.evdel) });
+});
+$('evBuscar').addEventListener('input', () => { if (evData) pintarEventos(); });
+$('evCerrar').addEventListener('click', () => $('dlgEv').close());
 async function borrarPartido(tr) {
   const r = D.par.find((x) => x.id === Number(tr.dataset.pid)); if (!r) return;
   if (!confirm(`¿Borrar el partido ${r.local} vs ${r.visitante}?`)) return;
