@@ -52,6 +52,20 @@
   .vacio { text-align: center; padding: 36px 12px; color: var(--gris); }
   .pie { text-align: center; color: var(--gris); font-size: .8rem; margin-top: 18px; }
   footer { text-align: center; padding: 10px 16px 36px; color: var(--gris); font-size: .85rem; }
+  .ver-planilla { display: block; width: 100%; margin-top: 8px; padding: 7px; font: inherit; font-size: .8rem; font-weight: 600; cursor: pointer; border: 1px solid var(--linea); border-radius: 8px; background: var(--fila); color: var(--texto); }
+  .ver-planilla:hover { border-color: var(--acento); }
+  dialog { border: 1px solid var(--linea); border-radius: 14px; background: var(--card); color: var(--texto); padding: 0; width: min(640px, 96vw); max-height: 92vh; overflow: auto; }
+  dialog::backdrop { background: rgba(0,0,0,.6); }
+  .hoja { padding: 16px; }
+  .hoja .cab h1 { font-size: 1.05rem; margin: 0; } .hoja .cab p { margin: 2px 0 8px; font-size: .8rem; color: var(--gris); }
+  .hoja .datos { display: grid; grid-template-columns: 1fr 1fr; gap: 3px 12px; font-size: .8rem; color: var(--gris); margin-bottom: 8px; } .hoja .datos b { color: var(--texto); }
+  .hoja .marc { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 8px; text-align: center; margin: 10px 0 14px; }
+  .hoja .marc .eq { font-weight: 700; } .hoja .marc .gol { font-size: 2rem; font-weight: 800; white-space: nowrap; } .hoja .marc small { display: block; font-size: .72rem; color: var(--ambar); font-weight: 600; }
+  .hoja .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; } @media (max-width: 520px) { .hoja .cols { grid-template-columns: 1fr; } }
+  .hoja h2 { font-size: .88rem; margin: 0 0 4px; padding: 4px 8px; background: var(--fila); border-left: 4px solid var(--acento); } .hoja h2 small { font-weight: 400; color: var(--gris); }
+  .hoja table { font-size: .82rem; } .hoja td { padding: 4px 4px; text-align: left; } .hoja td.n { width: 28px; font-weight: 700; color: var(--acento); } .hoja td.ev { text-align: right; white-space: nowrap; }
+  .hoja .aus { color: var(--gris); } .hoja .nota { font-size: .74rem; color: var(--gris); margin: 6px 0 0; }
+  .cerrar-dlg { display: block; margin: 0 16px 16px auto; padding: 8px 16px; font: inherit; font-weight: 600; cursor: pointer; border-radius: 8px; border: 1px solid var(--linea); background: var(--card); color: var(--texto); }
   [hidden] { display: none !important; }
 </style>
 </head>
@@ -78,6 +92,7 @@
   <div id="contenido"><div class="vacio">Cargando…</div></div>
   <p class="pie" id="pie"></p>
 </main>
+<dialog id="dlgPlanilla"><div id="planillaCuerpo"></div><button type="button" class="cerrar-dlg" id="planillaCerrar">Cerrar</button></dialog>
 <footer>Organiza: DC analítica J&amp;E sistemas</footer>
 
 <script>
@@ -148,8 +163,38 @@ function tarjeta(p) {
   const estado = p.estado === 'programado' || p.estado === 'jugado' ? '' : `<span class="estado ${p.estado}">${{ aplazado: 'Aplazado', suspendido: 'Suspendido', wo: 'W.O.' }[p.estado]}</span>`;
   return `<div class="partido"><div class="meta"><span><b>${esc(hora)}</b>${p.cancha ? ' · ' + esc(p.cancha) : ''}${p.arbitro ? ' · Juez: ' + esc(p.arbitro) : ''}</span>
     <span>${esc(p.categoria)} · ${esc(p.fase)}${p.grupo ? ' ' + esc(p.grupo) : ''}${p.jornada ? ' · J' + p.jornada : ''} ${estado}</span></div>
-    <div class="cruce"><div class="eq l">${esc(p.local)}</div>${centro}<div class="eq">${esc(p.visitante)}</div></div></div>`;
+    <div class="cruce"><div class="eq l">${esc(p.local)}</div>${centro}<div class="eq">${esc(p.visitante)}</div></div>${j && !p.pendiente ? `<button type="button" class="ver-planilla" data-planilla="${p.id}">📋 Planilla de partido</button>` : ''}</div>`;
 }
+// ---------- Planilla de partido (jugadores presentes, goles y tarjetas) ----------
+function hojaPlanilla(d) {
+  const p = d.partido, [L, V] = d.equipos;
+  const fechaTxt = p.fecha ? new Date(p.fecha + 'T12:00:00').toLocaleDateString('es-CO', { weekday: 'long', day: 'numeric', month: 'long' }) : 'Fecha por definir';
+  const sinAsistencia = !d.equipos.some((e) => e.jugadores.some((j) => j.presente));
+  const evs = (j) => [...j.goles.map((m) => `⚽${m != null ? ' ' + m + "'" : ''}`), ...(j.autogoles ? [`⚽ AG ×${j.autogoles}`] : []),
+    ...(j.amarillas ? ['🟨'.repeat(j.amarillas)] : []), ...(j.rojas ? ['🟥'] : [])].join('  ');
+  const lista = (eq) => {
+    const js = eq.jugadores.filter((j) => sinAsistencia || j.presente || j.goles.length || j.autogoles || j.amarillas || j.rojas);
+    return `<div><h2>${esc(eq.equipo)} <small>· jugadores presentes</small></h2><table><tbody>${js.map((j) => `<tr class="${!sinAsistencia && !j.presente ? 'aus' : ''}"><td class="n">${esc(j.camiseta ?? '–')}</td><td>${esc(j.apellido)} ${esc(j.nombre)}</td><td class="ev">${evs(j)}</td></tr>`).join('') || '<tr><td>Sin jugadores</td></tr>'}</tbody></table></div>`;
+  };
+  const fase = [p.categoria, p.fase, p.grupo ? 'Grupo ' + p.grupo : '', p.jornada ? 'Jornada ' + p.jornada : ''].filter(Boolean).join(' · ');
+  return `<div class="hoja"><div class="cab"><h1>Planilla de partido${p.numero ? ' #' + esc(p.numero) : ''}</h1><p>Antioquia Metropolitan Cup</p></div>
+    <div class="datos"><div><b>Categoría:</b> ${esc(fase)}</div><div><b>Fecha:</b> ${esc(fechaTxt)} ${esc(p.hora || '')}</div><div><b>Cancha:</b> ${esc(p.cancha || '—')}</div><div><b>Juez:</b> ${esc(p.arbitro || '—')}</div></div>
+    <div class="marc"><div class="eq">${esc(L.equipo)}</div><div class="gol">${esc(p.goles_local)} – ${esc(p.goles_visitante)}${p.estado === 'wo' ? '<small>W.O.</small>' : ''}</div><div class="eq">${esc(V.equipo)}</div></div>
+    <div class="cols">${lista(L)}${lista(V)}</div>
+    <p class="nota">⚽ gol (minuto) · AG autogol · 🟨 amarilla · 🟥 roja${sinAsistencia ? ' · Asistencia aún no verificada: se muestran los jugadores inscritos.' : ''}</p></div>`;
+}
+async function abrirPlanilla(id) {
+  $('planillaCuerpo').innerHTML = '<div class="vacio">Cargando…</div>'; if (!$('dlgPlanilla').open) $('dlgPlanilla').showModal();
+  try {
+    const r = await fetch(`${SUPABASE_URL}/rest/v1/rpc/planilla_publica`, { method: 'POST',
+      headers: { apikey: SUPABASE_KEY, 'Content-Type': 'application/json' }, body: JSON.stringify({ p_partido_id: id }) });
+    if (!r.ok) throw new Error(((await r.json().catch(() => ({}))).message) || 'error ' + r.status);
+    $('planillaCuerpo').innerHTML = hojaPlanilla(await r.json());
+  } catch (e) { $('planillaCuerpo').innerHTML = `<div class="vacio">No se pudo cargar la planilla. ${esc(e.message || '')}</div>`; }
+}
+$('contenido').addEventListener('click', (e) => { const b = e.target.closest('[data-planilla]'); if (b) abrirPlanilla(Number(b.dataset.planilla)); });
+$('planillaCerrar').addEventListener('click', () => $('dlgPlanilla').close());
+
 function listaPartidos(lista, conDias, vacioTxt) {
   if (!lista.length) return `<div class="vacio">${vacioTxt}</div>`;
   if (!conDias) return lista.map(tarjeta).join('');
