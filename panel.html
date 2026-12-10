@@ -78,6 +78,24 @@
   td.marcador { white-space: nowrap; text-align: center; }
   td.der { text-align: right; font-weight: 600; } td.izq { font-weight: 600; }
   td select.est { padding: 5px 6px; font-size: .85rem; width: auto; }
+  #hojaResumen { display: none; }
+  .hoja { background: #fff; color: #111; font-family: system-ui, "Segoe UI", Roboto, sans-serif; padding: 18px 20px; border: 1px solid var(--linea); border-radius: 10px; }
+  .hoja .cab { display: flex; align-items: center; gap: 12px; border-bottom: 3px solid #12b04a; padding-bottom: 8px; }
+  .hoja .cab img { height: 54px; } .hoja .cab h1 { font-size: 1.1rem; margin: 0; } .hoja .cab p { margin: 2px 0 0; font-size: .8rem; color: #555; }
+  .hoja .datos { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px 12px; font-size: .8rem; margin: 10px 0; color: #333; }
+  .hoja .marc { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 10px; text-align: center; margin: 10px 0 14px; }
+  .hoja .marc .eq { font-size: 1.05rem; font-weight: 700; } .hoja .marc .gol { font-size: 2.2rem; font-weight: 800; white-space: nowrap; }
+  .hoja .marc small { display: block; font-weight: 400; color: #555; font-size: .75rem; }
+  .hoja .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  .hoja h2 { font-size: .9rem; margin: 0 0 4px; padding: 3px 6px; background: #eef7f1; border-left: 4px solid #12b04a; }
+  .hoja table { width: 100%; border-collapse: collapse; font-size: .8rem; } .hoja td { padding: 2px 4px; border-bottom: 1px solid #e5e5e5; vertical-align: top; }
+  .hoja td.n { width: 26px; font-weight: 700; color: #12803a; } .hoja td.ev { text-align: right; white-space: nowrap; }
+  .hoja .aus { color: #888; } .hoja .nota { font-size: .72rem; color: #666; margin: 8px 0 0; } .hoja .pie { font-size: .72rem; color: #666; margin-top: 12px; border-top: 1px solid #ddd; padding-top: 6px; }
+  @media print {
+    body > *:not(#hojaResumen) { display: none !important; }
+    #hojaResumen { display: block !important; } #hojaResumen .hoja { border: 0; padding: 0; }
+    @page { size: A4; margin: 14mm; }
+  }
   .ev-eq { margin-top: 12px; } .ev-eq h3 { font-size: .95rem; margin: 0 0 6px; }
   .ev-j { display: flex; align-items: center; gap: 6px; padding: 5px 0; border-bottom: 1px solid var(--linea); }
   .ev-j .n { flex: 1; font-size: .9rem; } .ev-j .c { display: inline-block; min-width: 28px; font-weight: 700; color: var(--acento); }
@@ -232,6 +250,17 @@
       <input id="ejDocArchivo" type="file" accept="image/jpeg,image/png,application/pdf" style="margin-top:8px"><p class="nota" id="ejDocInfo">Déjalo vacío para conservar el actual (JPG, PNG o PDF, máx. 10 MB).</p></div></div>
     <div class="pie-dlg"><button type="button" id="ejCancelar">Cancelar</button><button type="submit" class="primario" id="ejGuardar">Guardar cambios</button></div>
   </form>
+</dialog>
+
+<div id="hojaResumen" aria-hidden="true"></div>
+<dialog id="dlgRes">
+  <div class="dlg">
+    <div id="resAviso"></div>
+    <div id="resVista"></div>
+    <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:12px">
+      <button type="button" class="chico primario" id="resImprimir">🖨 Imprimir / guardar PDF</button>
+      <button type="button" class="chico" id="resCerrar">Cerrar</button></div>
+  </div>
 </dialog>
 
 <dialog id="dlgEv">
@@ -408,7 +437,7 @@ function filaPartido(r) {
       – <input class="gol" data-c="gv" type="number" min="0" max="99" inputmode="numeric" value="${r.goles_visitante ?? ''}" aria-label="Goles visitante"${bloq}></td>
     <td class="izq">${esc(r.visitante)}</td>
     <td><select class="est" data-c="e" aria-label="Estado"${bloq}>${Object.entries(ESTADOS).map(([k, v]) => `<option value="${k}"${k === r.estado ? ' selected' : ''}>${v}</option>`).join('')}</select></td>
-    <td style="white-space:nowrap"><button type="button" class="chico primario" data-acc="gpar">Guardar</button>${r.pendiente ? '' : ' <button type="button" class="chico" data-acc="evt" title="Goles y tarjetas por jugador">⚽ Eventos</button>'}${adm && sinResultado ? ' <button type="button" class="chico peligro" data-acc="bpar" title="Borrar este partido">🗑</button>' : ''}</td></tr>`;
+    <td style="white-space:nowrap"><button type="button" class="chico primario" data-acc="gpar">Guardar</button>${r.pendiente ? '' : ' <button type="button" class="chico" data-acc="evt" title="Goles y tarjetas por jugador">⚽ Eventos</button>'}${r.pendiente || !['jugado', 'wo'].includes(r.estado) ? '' : ' <button type="button" class="chico" data-acc="res" title="Planilla resumen para enviar a los DT">📄 Resumen</button>'}${adm && sinResultado ? ' <button type="button" class="chico peligro" data-acc="bpar" title="Borrar este partido">🗑</button>' : ''}</td></tr>`;
 }
 function filaHtml(t, r) {
   if (t === 'par') return filaPartido(r);
@@ -523,6 +552,7 @@ $('tabla').addEventListener('click', (e) => {
   else if (acc === 'gpar') guardarPartido(el.closest('tr'));
   else if (acc === 'bpar') borrarPartido(el.closest('tr'));
   else if (acc === 'evt') abrirEventos(Number(el.closest('tr').dataset.pid));
+  else if (acc === 'res') abrirResumen(Number(el.closest('tr').dataset.pid));
   else if (acc === 'xls') exportar(Number(el.dataset.id));
   else if (acc === 'ver') { filtroInsc = Number(el.dataset.id); tab = 'jug'; pagina = 1; $('fCat').value = ''; $('fEstado').value = ''; $('fTexto').value = ''; render(); }
   else if (acc === 'doc') abrirDocumento(el.dataset.ruta);
@@ -648,6 +678,50 @@ async function guardarPartido(tr) {
     if (cambioHorario) render();                      // los avisos de choque de los otros partidos cambian
   } catch (e) { btn.disabled = false; btn.textContent = 'Guardar'; manejarError(e); }
 }
+// ---------- Planilla resumen (para enviar a los DT) ----------
+function hojaResumen(d) {
+  const p = d.partido, fechaTxt = p.fecha ? new Date(p.fecha + 'T12:00:00').toLocaleDateString('es-CO', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }) : 'Fecha por definir';
+  const [L, V] = d.equipos, avisos = [];
+  const goles = (eq, rival) => eq.jugadores.reduce((a, j) => a + j.goles.length, 0) + rival.jugadores.reduce((a, j) => a + Number(j.autogoles), 0);
+  const gl = goles(L, V), gv = goles(V, L);
+  const hayMarcas = d.equipos.some((e) => e.jugadores.some((j) => j.presente));
+  const sinAsistencia = !hayMarcas;
+  if (sinAsistencia) avisos.push('El veedor no marcó asistencia en este partido: se listan todos los jugadores inscritos.');
+  else if (!p.verificado) avisos.push('La verificación del veedor aún no está cerrada.');
+  const hayEventos = d.equipos.some((e) => e.jugadores.some((j) => j.goles.length || j.autogoles || j.amarillas || j.rojas));
+  if (p.goles_local != null && (gl !== p.goles_local || gv !== p.goles_visitante)) avisos.push(`Los goles por jugador (${gl}–${gv}) no coinciden con el marcador (${p.goles_local}–${p.goles_visitante}). Revisa «Eventos».`);
+  if (!hayEventos && (p.goles_local + p.goles_visitante) > 0) avisos.push('No hay goles ni tarjetas registrados por jugador (botón «Eventos»).');
+  const evs = (j) => [
+    ...j.goles.map((m) => `⚽${m != null ? " " + m + "'" : ''}`), ...(j.autogoles ? [`⚽ AG ×${j.autogoles}`] : []),
+    ...(j.amarillas ? ['🟨'.repeat(j.amarillas)] : []), ...(j.rojas ? ['🟥'] : [])].join('  ');
+  const lista = (eq) => {
+    const js = eq.jugadores.filter((j) => sinAsistencia || j.presente || j.goles.length || j.autogoles || j.amarillas || j.rojas);
+    return `<div><h2>${esc(eq.equipo)} <small>· jugadores presentes</small></h2><table>${js.map((j) => `<tr class="${!sinAsistencia && !j.presente ? 'aus' : ''}"><td class="n">${j.camiseta ?? '–'}</td><td>${esc(j.apellido)} ${esc(j.nombre)}</td><td class="ev">${evs(j)}</td></tr>`).join('') || '<tr><td>Sin jugadores</td></tr>'}</table>
+      <p class="nota">DT: ${esc(eq.dt || '—')} · ${sinAsistencia ? `${js.length} inscritos (sin asistencia marcada)` : `Presentes: ${eq.jugadores.filter((j) => j.presente).length} de ${eq.jugadores.length} inscritos`}</p></div>`;
+  };
+  const fase = [p.categoria, p.fase, p.grupo ? 'Grupo ' + p.grupo : '', p.jornada ? 'Jornada ' + p.jornada : ''].filter(Boolean).join(' · ');
+  const wo = p.estado === 'wo' ? '<small>Partido por W.O.</small>' : '';
+  return { avisos, html: `<div class="hoja">
+    <div class="cab"><img src="img/torneo.png" alt="" onerror="this.style.display='none'"><div><h1>Antioquia Metropolitan Cup</h1><p>Planilla resumen del partido${p.numero ? ' #' + p.numero : ''}</p></div></div>
+    <div class="datos"><div><b>Categoría:</b> ${esc(fase)}</div><div><b>Fecha:</b> ${esc(fechaTxt)} ${esc(p.hora || '')}</div><div><b>Cancha:</b> ${esc(p.cancha || '—')}</div><div><b>Juez:</b> ${esc(p.arbitro || '—')}</div></div>
+    <div class="marc"><div class="eq">${esc(L.equipo)}</div><div class="gol">${p.goles_local} – ${p.goles_visitante}${wo}</div><div class="eq">${esc(V.equipo)}</div></div>
+    <div class="cols">${lista(L)}${lista(V)}</div>
+    <p class="nota">⚽ gol (minuto) · AG autogol · 🟨 amarilla · 🟥 roja${sinAsistencia ? '' : ' · En gris: inscritos que no estuvieron en el partido y tienen algún evento.'}</p>
+    <p class="pie">Emitido el ${new Date().toLocaleDateString('es-CO', { timeZone: 'America/Bogota', day: 'numeric', month: 'long', year: 'numeric' })} · DC analítica J&amp;E sistemas</p></div>` };
+}
+async function abrirResumen(pid) {
+  $('resAviso').innerHTML = ''; $('resVista').innerHTML = 'Cargando…'; $('hojaResumen').innerHTML = '';
+  if (!$('dlgRes').open) $('dlgRes').showModal();
+  try {
+    const { data, error } = await sb.rpc('resumen_partido', { p_partido_id: pid }); if (error) throw error;
+    const h = hojaResumen(data);
+    $('resVista').innerHTML = h.html; $('hojaResumen').innerHTML = h.html;
+    $('resAviso').innerHTML = h.avisos.map((a) => `<div class="aviso error">⚠ ${esc(a)}</div>`).join('');
+  } catch (e) { $('resVista').innerHTML = ''; $('resAviso').innerHTML = `<div class="aviso error">${esc((e && e.message) || 'No se pudo cargar el resumen')}</div>`; }
+}
+$('resImprimir').addEventListener('click', () => { if ($('hojaResumen').innerHTML) window.print(); });
+$('resCerrar').addEventListener('click', () => $('dlgRes').close());
+
 // ---------- Goles y tarjetas por jugador ----------
 let evPid = null, evData = null;
 const EV_ICO = { gol: '⚽', autogol: '⚽ AG', amarilla: '🟨', roja: '🟥' };
